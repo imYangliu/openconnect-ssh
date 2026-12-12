@@ -3,6 +3,9 @@ name: Windows CLI
 on:
   workflow_call:
     inputs:
+      package:
+        type: boolean
+        default: true
       version:
         type: string
         default: ci
@@ -13,6 +16,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
+    env:
+      GOFLAGS: -trimpath
     timeout-minutes: 25
     defaults:
       run:
@@ -24,16 +29,18 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Build, vet, run isolated tests and package Windows x64
+      - name: Build, vet and test Windows x64
         env:
           OCH_TEST_SCHEDULER: '1'
+          PACKAGE: ${{ inputs.package }}
           OCH_PACKAGE_VERSION: ${{ inputs.version }}
-        run: ./scripts/build-windows.ps1 -Check -Package -Version $env:OCH_PACKAGE_VERSION
+        run: ./scripts/build-windows.ps1 -Check -Package:($env:PACKAGE -eq 'true') -Version $env:OCH_PACKAGE_VERSION
       - name: Check Edge and Chrome separately from parallel compiler jobs
         env:
           OCH_TEST_BROWSERS: '1'
         run: go test -count=1 -timeout=120s -run '^TestWindowsBrowsers$' ./internal/browser
       - name: Verify bundled sources without a module proxy
+        if: inputs.package
         env:
           GOPROXY: 'off'
           GOTOOLCHAIN: local
@@ -49,6 +56,7 @@ jobs:
             }
           }
       - uses: actions/upload-artifact@v7
+        if: inputs.package
         with:
           name: windows-cli
           if-no-files-found: error

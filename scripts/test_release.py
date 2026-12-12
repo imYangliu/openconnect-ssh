@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import ci
 import release
 from release_notes import archive_names, git
 
@@ -63,6 +64,46 @@ class ReleaseTests(unittest.TestCase):
         for value in ["v01.1.0", "v1.2", "v1.2.3-rc.01", "v1.2.3\nx", "../../oops"]:
             with self.assertRaises(ValueError):
                 release.version_key(value)
+
+    def test_ci_scope(self):
+        def scope(event="push", ref=self.main, mode="skip"):
+            return ci.scope(event, ref, mode, self.before, self.before)
+
+        self.commit("README.md", "docs")
+        self.commit("docs/releases/v0.1.0.md", "summary")
+        self.assertEqual(scope(mode="notes"), "docs")
+        self.assertEqual(scope("pull_request", "refs/pull/1/merge"), "docs")
+        self.assertEqual(scope(ref="refs/tags/v0.1.0", mode="release"), "package")
+        self.assertEqual(scope(mode="release"), "package")
+        self.assertEqual(ci.scope("push", self.main, "skip", "0" * 40, ""), "package")
+        self.commit("cmd/och/main.go", "code")
+        self.assertEqual(scope("pull_request", "refs/pull/1/merge"), "check")
+        self.assertEqual(scope(mode="notes"), "package")
+        self.commit("scripts/build-windows.ps1", "package")
+        self.assertEqual(scope("pull_request", "refs/pull/1/merge"), "package")
+
+    def test_branch_checks_include_cancelled_push(self):
+        git("update-ref", "refs/remotes/origin/main", self.before)
+        code = self.commit("cmd/och/main.go", "code")
+        self.commit("docs/usage.md", "later docs")
+        branch = "refs/heads/feature"
+        with patch("ci.open_pr", return_value=False):
+            self.assertEqual(ci.scope("push", branch, "skip", code, ""), "check")
+        with patch("ci.open_pr", return_value=True):
+            self.assertEqual(ci.scope("push", branch, "skip", code, ""), "duplicate")
+        git("mv", "cmd/och/main.go", "docs/main.md")
+        git("commit", "-qm", "rename")
+        self.assertEqual(ci.scope("pull_request", "refs/pull/1/merge", "skip", "", code), "check")
+
+    def test_only_exact_open_pr_is_duplicate(self):
+        with patch.dict(os.environ, GITHUB_SHA=self.before), patch("subprocess.check_output") as api:
+            api.return_value = "1" * 40 + "\n"
+            self.assertFalse(ci.open_pr("refs/heads/feature"))
+            api.return_value = self.before + "\n"
+            self.assertTrue(ci.open_pr("refs/heads/feature"))
+            self.assertIn("head=example:feature", api.call_args.args[0])
+            api.side_effect = subprocess.TimeoutExpired("gh", 10)
+            self.assertFalse(ci.open_pr("refs/heads/feature"))
 
     def assets(self, version):
         out = Path("dist")
