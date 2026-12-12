@@ -15,3 +15,5 @@ The first native release, [v0.0.1](https://github.com/imYangliu/openconnect-ssh/
 ## Windows support
 
 The Windows build uses [Microsoft/go-winio](https://github.com/microsoft/go-winio) for local named pipes and [go-ole](https://github.com/go-ole/go-ole) to call the Windows Task Scheduler COM API. The module versions are in go.mod. Windows packages include the patched source and dependency notices under source/vendor.
+
+OCH v0.0.4 adds a read-only Reconnecting method to the local zju-connect aTrust client so the daemon can report pending L3 reconnects without exposing gateway details.

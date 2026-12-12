@@ -120,7 +120,9 @@ func TestDomainRulePreservesNameAfterUnmatchedCIDR(t *testing.T) {
 type decisionDialer struct{ via, address string }
 
 func (d *decisionDialer) Dial(_ context.Context, via, address string) (net.Conn, error) {
-	d.via, d.address = via, address
+	if d.address == "" {
+		d.via, d.address = via, address
+	}
 	return nil, errors.New("fixture dial")
 }
 
@@ -168,5 +170,30 @@ func TestResolveDNSFailureIsTyped(t *testing.T) {
 	var dns *DNSError
 	if !errors.As(err, &dns) {
 		t.Fatalf("missing DNS failure category: %v", err)
+	}
+}
+
+type orderedDialer struct{ calls []string }
+
+func (d *orderedDialer) Dial(_ context.Context, via, address string) (net.Conn, error) {
+	d.calls = append(d.calls, via+" "+address)
+	if len(d.calls) < 2 {
+		return nil, errors.New("first host down")
+	}
+	a, b := net.Pipe()
+	b.Close()
+	return a, nil
+}
+func TestCIDRFailoverStaysInFirstMatchingRule(t *testing.T) {
+	resolver := &fakeResolver{addresses: []netip.Addr{netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("10.0.0.2")}}
+	d := &orderedDialer{}
+	r := Router{resolver: resolver, sessions: d, settings: config.Config{Policies: map[string]config.Policy{"auto": {Rules: []config.Rule{{CIDR: "10.0.0.0/8", Via: "campus"}, {CIDR: "0.0.0.0/0", Via: "direct"}}}}}}
+	conn, err := r.Dial(t.Context(), Request{Policy: "auto", Host: "fixture.test", Port: "22"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if resolver.calls != 1 || strings.Join(d.calls, ",") != "campus 10.0.0.1:22,campus 10.0.0.2:22" {
+		t.Fatal(d.calls, resolver.calls)
 	}
 }

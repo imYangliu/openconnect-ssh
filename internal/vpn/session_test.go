@@ -7,7 +7,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 )
@@ -89,8 +88,10 @@ func TestTerminalSessionFailsThenReinitializes(t *testing.T) {
 	var created atomic.Int32
 	first := &healthSession{testSession: testSession{dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("target refused") }}}
 	m := NewManager(context.Background(), map[string]config.Profile{"campus": {}}, func(context.Context, config.Profile) (Session, error) {
-		created.Add(1)
-		return first, nil
+		if created.Add(1) == 1 {
+			return first, nil
+		}
+		return &testSession{dial: first.dial}, nil
 	})
 	defer m.Close()
 	m.Dial(context.Background(), "campus", "host:22")
@@ -107,8 +108,7 @@ func TestTerminalSessionFailsThenReinitializes(t *testing.T) {
 	if created.Load() != 1 || first.closed.Load() != 1 {
 		t.Fatal("cooldown or close failed")
 	}
-	time.Sleep(5100 * time.Millisecond)
-	first.failed.Store(false)
+	waitFor(t, func() bool { return created.Load() == 2 && m.Status()["campus"] == "ready" })
 	m.Dial(context.Background(), "campus", "host:22")
 	if created.Load() != 2 {
 		t.Fatal("terminal session was never reinitialized")

@@ -22,17 +22,6 @@ type trackedConn struct {
 
 func newTrackedSession(s Session) *trackedSession {
 	tracked := &trackedSession{Session: s, connections: make(map[*trackedConn]struct{}), done: make(chan struct{})}
-	if health, ok := s.(interface{ Done() <-chan struct{} }); ok {
-		if done := health.Done(); done != nil {
-			go func() {
-				select {
-				case <-done:
-					tracked.Close()
-				case <-tracked.done:
-				}
-			}()
-		}
-	}
 	return tracked
 }
 func (s *trackedSession) DialContext(ctx context.Context, n, a string) (net.Conn, error) {
@@ -96,4 +85,33 @@ func (s *trackedSession) Err() error {
 		return x.Err()
 	}
 	return nil
+}
+
+func (s *trackedSession) idle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.connections) == 0
+}
+func (s *trackedSession) underlying() Session {
+	if store, ok := s.Session.(*storedSession); ok {
+		return store.Session
+	}
+	return s.Session
+}
+func (s *trackedSession) clearDNS() {
+	switch v := s.underlying().(type) {
+	case *packetSession:
+		v.dns.clear()
+	case *aTrustSession:
+		v.packets.dns.clear()
+	}
+}
+func (s *trackedSession) transportReady() bool {
+	switch v := s.underlying().(type) {
+	case *packetSession:
+		return v.ready == nil || v.ready()
+	case *aTrustSession:
+		return !v.client.Reconnecting()
+	}
+	return true
 }

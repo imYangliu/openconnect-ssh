@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
 )
 
 type Request struct {
@@ -39,14 +40,15 @@ func ValidateTarget(host, port string) error {
 }
 
 type Decision struct {
-	Via       string   `json:"via"`
-	Address   string   `json:"address"`
-	Policy    string   `json:"policy,omitempty"`
-	Reason    string   `json:"reason"`
-	RuleIndex int      `json:"rule_index,omitempty"`
-	Match     string   `json:"match,omitempty"`
-	DNS       string   `json:"dns"`
-	Resolved  []string `json:"resolved,omitempty"`
+	Via        string   `json:"via"`
+	Address    string   `json:"address"`
+	Policy     string   `json:"policy,omitempty"`
+	Reason     string   `json:"reason"`
+	RuleIndex  int      `json:"rule_index,omitempty"`
+	Match      string   `json:"match,omitempty"`
+	DNS        string   `json:"dns"`
+	Alternates []string `json:"alternates,omitempty"`
+	Resolved   []string `json:"resolved,omitempty"`
 }
 
 type DNSError struct{ Err error }
@@ -59,7 +61,19 @@ func (r *Router) Dial(ctx context.Context, request Request) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.sessions.Dial(ctx, decision.Via, decision.Address)
+	return r.DialDecision(ctx, &decision)
+}
+
+// DialDecision reuses exactly the selected rule; it never resolves the host
+// again or tries an IP belonging to a different route.
+func (r *Router) DialDecision(ctx context.Context, d *Decision) (net.Conn, error) {
+	return dialplan.Try(ctx, append([]string{d.Address}, d.Alternates...), func(try context.Context, addr string) (net.Conn, error) {
+		conn, err := r.sessions.Dial(try, d.Via, addr)
+		if err == nil {
+			d.Address = addr
+		}
+		return conn, err
+	}, nil)
 }
 
 func (r *Router) Resolve(ctx context.Context, request Request) (Decision, error) {
@@ -85,6 +99,18 @@ func (r *Router) Resolve(ctx context.Context, request Request) (Decision, error)
 		}
 		if len(addresses) > 0 && (reason == "cidr" || reason == "unmatched") {
 			d.DNS = "system"
+			prefix, _ := netip.ParsePrefix(match)
+			seen := map[string]bool{address: true}
+			for _, ip := range addresses {
+				if reason == "cidr" && !prefix.Contains(ip.Unmap()) {
+					continue
+				}
+				candidate := net.JoinHostPort(ip.Unmap().String(), request.Port)
+				if !seen[candidate] {
+					d.Alternates = append(d.Alternates, candidate)
+					seen[candidate] = true
+				}
+			}
 		}
 		return d
 	}

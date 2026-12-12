@@ -26,7 +26,7 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
-const version = "v0.0.3"
+const version = "v0.0.4"
 
 const help = `och — native VPN sessions and SSH routing
 
@@ -34,6 +34,9 @@ const help = `och — native VPN sessions and SSH routing
   och setup [--server URL]                   Configure, authenticate and start
   och auth-info --server URL                 Discover public authentication methods
 ` + serviceHelp + `  och serve --config FILE                    Run the shared VPN service
+  och connect NAME                           Activate a VPN using saved authentication
+  och disconnect NAME                        Pause this VPN without clearing authentication
+  och reconnect NAME                         Replace this VPN session
   och status --config FILE                   Show session and listener state
   och stop --config FILE                     Stop this service
   och login --via NAME [--remember] [--browser PATH]       Authenticate or restore a VPN
@@ -139,7 +142,7 @@ func Run(args []string) error {
 		flags.BoolVar(&noRemember, "no-remember", false, "discard the dedicated browser profile after setup")
 	}
 	switch command {
-	case "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
+	case "connect", "disconnect", "reconnect", "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
 	default:
 		return errors.New("unknown command; run och --help")
 	}
@@ -189,6 +192,32 @@ func Run(args []string) error {
 		return err
 	}
 	switch command {
+	case "connect", "disconnect", "reconnect":
+		if flags.NArg() != 1 {
+			return fmt.Errorf("use och %s NAME", command)
+		}
+		name := flags.Arg(0)
+		if _, ok := c.Profiles[name]; !ok || name == "direct" {
+			return fmt.Errorf("unknown VPN profile %q", name)
+		}
+		if command != "disconnect" && !service.IsRunning(ctx, c) {
+			exe, e := os.Executable()
+			if e != nil {
+				return e
+			}
+			if err = service.Start(ctx, exe, path, c); err != nil {
+				return err
+			}
+		}
+		if err = daemon.Control(ctx, c, command, name); err != nil {
+			return err
+		}
+		if command == "disconnect" {
+			fmt.Printf("%s paused; authentication retained\n", name)
+		} else {
+			fmt.Printf("%s connected\n", name)
+		}
+		return nil
 	case "tcping":
 		ping.via, ping.args = via, flags.Args()
 		return runTCPing(ctx, c, ping, os.Stdout)

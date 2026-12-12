@@ -79,7 +79,7 @@ func (d *daemon) diagnose(ctx context.Context, request Request) diagnostic.Repor
 	} else {
 		report.Checks = append(report.Checks, diagnostic.Check{Stage: "vpn", State: "skipped", Message: "The selected route is direct."})
 	}
-	target, err := d.sessions.Dial(ctx, decision.Via, decision.Address)
+	target, err := d.router.DialDecision(ctx, &decision)
 	if err != nil {
 		report.Checks = append(report.Checks, diagnostic.Check{Stage: "target_tcp", State: "failed", Code: diagnostic.NetworkCode(err), Message: "Could not connect to the selected target TCP port.", Advice: "Check target address, DNS, access permissions and whether the application is listening."})
 		return report

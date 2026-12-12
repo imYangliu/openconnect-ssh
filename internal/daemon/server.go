@@ -18,6 +18,7 @@ import (
 )
 
 type Reply struct {
+	Code          string             `json:"code,omitempty"`
 	TCPingVersion int                `json:"tcping_version,omitempty"`
 	TCPing        *TCPingResult      `json:"tcping,omitempty"`
 	PingVersion   int                `json:"ping_version,omitempty"`
@@ -49,6 +50,7 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 	defer sessions.Close()
 	d := &daemon{sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
 	d.router = routing.New(c, sessions)
+	go watchNetwork(ctx, sessions.NetworkChanged)
 	control, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		return err
@@ -139,6 +141,8 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		json.NewEncoder(conn).Encode(Reply{Diagnostic: &result})
 	case "login":
 		d.handleLogin(ctx, conn, reader, request.Via)
+	case "resume", "pause", "reconnect":
+		d.profileControl(ctx, conn, request)
 	case "ensure":
 		ensureCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()

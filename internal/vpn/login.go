@@ -14,6 +14,7 @@ type casLoginKey struct{}
 type casLoginAttempt struct {
 	ctx      context.Context
 	callback CASCallback
+	abort    context.CancelFunc
 }
 
 // Login installs the authenticated session in the same pool used by proxy clients.
@@ -44,9 +45,8 @@ func (m *Manager) Login(ctx context.Context, via string, options BootstrapOption
 	if previous != nil {
 		select {
 		case <-previous.ready:
-			if previous.err == nil {
-				health, hasHealth := previous.session.(interface{ Err() error })
-				if !hasHealth || health.Err() == nil {
+			if previous.session != nil && previous.err == nil {
+				if previous.session.Err() == nil {
 					m.mu.Unlock()
 					return nil
 				}
@@ -56,15 +56,10 @@ func (m *Manager) Login(ctx context.Context, via string, options BootstrapOption
 			return errors.New("VPN is already connecting; retry login after that attempt completes")
 		}
 	}
-	entry := &sessionEntry{ready: make(chan struct{})}
-	m.entries[via] = entry
 	factoryCtx := context.WithValue(m.ctx, bootstrapKey{}, &options)
-	factoryCtx = context.WithValue(factoryCtx, casLoginKey{}, &casLoginAttempt{ctx: attemptCtx, callback: options.Browser})
+	factoryCtx = context.WithValue(factoryCtx, casLoginKey{}, &casLoginAttempt{ctx: attemptCtx, callback: options.Browser, abort: cancel})
+	entry := m.beginLocked(factoryCtx, via, previous, 0)
 	m.mu.Unlock()
-	if previous != nil && previous.session != nil {
-		previous.session.Close()
-	}
-	go m.initialize(factoryCtx, profile, entry)
 	select {
 	case <-attemptCtx.Done():
 		return attemptCtx.Err()
@@ -73,7 +68,7 @@ func (m *Manager) Login(ctx context.Context, via string, options BootstrapOption
 			return err
 		}
 		if entry.err == nil {
-			if health, ok := entry.session.(interface{ Err() error }); ok && health.Err() != nil {
+			if entry.session.Err() != nil {
 				m.invalidate(via, entry, errors.New("authenticated VPN session became unavailable"))
 				return errors.New("authenticated VPN session became unavailable")
 			}

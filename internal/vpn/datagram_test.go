@@ -203,8 +203,8 @@ func TestNativePacketDomainsUseTunnelDNS(t *testing.T) {
 	if err != nil || result.Address != b.addresses[0].String() {
 		t.Fatalf("domain ping = %+v, err=%v", result, err)
 	}
-	if queries.Load() <= before {
-		t.Fatal("ping domain did not query the tunnel DNS fixture")
+	if queries.Load() != before {
+		t.Fatal("ping did not reuse the session DNS cache primed by UDP")
 	}
 }
 
