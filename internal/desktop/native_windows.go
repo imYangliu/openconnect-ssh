@@ -99,14 +99,23 @@ type winTray struct {
 	tip           string
 	modern        bool
 	popup         bool
+	size          int
 }
 
 func (w *winTray) icon(state string) uintptr {
+	size := iconSize(w.hwnd)
+	if w.size != size {
+		for key, h := range w.icons {
+			user.NewProc("DestroyIcon").Call(h)
+			delete(w.icons, key)
+		}
+		w.size = size
+	}
 	if h := w.icons[state]; h != 0 {
 		return h
 	}
-	data := IconPNG(state, 64)
-	h, _, _ := user.NewProc("CreateIconFromResourceEx").Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x30000, 32, 32, 0)
+	data := IconPNG(state, size)
+	h, _, _ := user.NewProc("CreateIconFromResourceEx").Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x30000, uintptr(size), uintptr(size), 0)
 	if h != 0 {
 		w.icons[state] = h
 	}
@@ -165,7 +174,7 @@ func makeMenu(items []Item, actions *[]Action) (uintptr, error) {
 			*actions = append(*actions, item.Action)
 			id = uintptr(len(*actions))
 			if item.Checked {
-				flags |= 8
+				flags |= 8 // MF_CHECKED uses the native left check column.
 			}
 		}
 		title := ptr(strings.ReplaceAll(item.Title, "&", "&&"))
@@ -187,14 +196,16 @@ func (w *winTray) show() {
 	}
 	w.popup = true
 	defer func() { w.popup = false }()
+	var pos point
+	user.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pos)))
+	// Anchor the invisible owner to the monitor that hosts this popup.
+	user.NewProc("SetWindowPos").Call(w.hwnd, 0, uintptr(pos.X), uintptr(pos.Y), 1, 1, 0x0014)
 	var actions []Action
 	menu, err := makeMenu(w.app.view().Items, &actions)
 	if err != nil {
 		return
 	}
 	defer user.NewProc("DestroyMenu").Call(menu)
-	var pos point
-	user.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pos)))
 	user.NewProc("SetForegroundWindow").Call(w.hwnd)
 	id, _, _ := user.NewProc("TrackPopupMenuEx").Call(menu, 0x102, uintptr(pos.X), uintptr(pos.Y), w.hwnd, 0)
 	user.NewProc("PostMessageW").Call(w.hwnd, 0, 0, 0)
@@ -223,6 +234,11 @@ func (w *winTray) windowProc(hwnd, msg, wp, lp uintptr) uintptr {
 			w.update(w.app.view(), true)
 			return 0
 		}
+	case 0x02e0, 0x007e: // WM_DPICHANGED, WM_DISPLAYCHANGE
+		if w.hwnd != 0 {
+			w.update(w.app.view(), true)
+		}
+		return 0
 	case wmTimer:
 		w.update(w.app.view(), false)
 		select {
@@ -249,6 +265,7 @@ func (w *winTray) windowProc(hwnd, msg, wp, lp uintptr) uintptr {
 }
 
 func nativeRun(a *app, test bool) error {
+	enableMenuDPI()
 	w := &winTray{app: a, icons: make(map[string]uintptr)}
 	var module windows.Handle
 	if err := windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module); err != nil {
