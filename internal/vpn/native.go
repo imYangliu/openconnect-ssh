@@ -19,6 +19,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/authstate"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
 	zclient "github.com/mythologyli/zju-connect/client"
 	"github.com/mythologyli/zju-connect/client/atrust"
 	"github.com/mythologyli/zju-connect/client/atrust/auth"
@@ -53,6 +54,9 @@ func NewNativeSession(ctx context.Context, p config.Profile) (Session, error) {
 		password = options.Password
 	}
 	options, _ := ctx.Value(bootstrapKey{}).(*BootstrapOptions)
+	if options != nil && options.Fresh && state != nil {
+		state.data = nil
+	}
 	prompt := func() error {
 		if options == nil || options.PasswordPrompt == nil {
 			return ErrLoginRequired
@@ -93,7 +97,7 @@ func NewNativeSession(ctx context.Context, p config.Profile) (Session, error) {
 	}
 	session, err = create()
 	if errors.Is(err, ErrLoginRequired) {
-		if state != nil {
+		if state != nil && (options == nil || !options.Fresh) {
 			if e := state.store.Clear(); e != nil {
 				state.store.Close()
 				return nil, e
@@ -131,6 +135,8 @@ type packetSession struct {
 	terminal       error
 	addresses      []netip.Addr
 	dnsServers     []netip.Addr
+	dns            dnsCache
+	ready          func() bool
 	writePacket    func([]byte) error
 	life           context.Context
 	writes         chan packetWrite
@@ -168,24 +174,35 @@ func newPacketSession(ctx context.Context, addresses, dns []netip.Addr, mtu int,
 			}
 		}
 	}()
-	go func() {
-		b := make([]byte, 65535)
-		sizes := make([]int, 1)
-		for {
-			_, err := device.Read([][]byte{b}, sizes, 0)
-			if err != nil {
-				fail(err)
-				return
-			}
-			// AnyConnect can reconnect while TCP retransmits a dropped packet.
-			if err = s.sendPacket(life, b[:sizes[0]]); err != nil && !errors.Is(err, oc.ErrDataChannelNotReady) {
-				fail(err)
-				return
-			}
-		}
-	}()
+	go s.readOutbound()
 	go func() { <-life.Done(); s.Close() }()
 	return s, nil
+}
+
+func (s *packetSession) readOutbound() {
+	buffers := [][]byte{make([]byte, 65535)}
+	sizes := make([]int, 1)
+	draining := false
+	for {
+		_, err := s.device.Read(buffers, sizes, 0)
+		if err != nil {
+			if s.life.Err() == nil {
+				s.invalidate(err)
+			}
+			return
+		}
+		// netstack delivers packets synchronously, sometimes while holding a
+		// TCP endpoint lock needed by device.Close. Keep consuming final ACKs
+		// until the device closes, without writing to the stopped transport.
+		if draining || s.life.Err() != nil {
+			continue
+		}
+		// AnyConnect can reconnect while TCP retransmits a dropped packet.
+		if err = s.sendPacket(s.life, buffers[0][:sizes[0]]); err != nil && !errors.Is(err, oc.ErrDataChannelNotReady) {
+			draining = true
+			s.invalidate(err)
+		}
+	}
 }
 
 func (s *packetSession) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
@@ -349,6 +366,7 @@ func newAnyConnectSession(ctx context.Context, p config.Profile, password string
 		closeClient()
 		return nil, err
 	}
+	s.ready = c.Ready
 	guard.bind(s, packetConfigurationKey(conf.Addresses, conf.DNS, conf.MTU))
 	current := c.TunnelConfiguration()
 	guard.observe(packetConfigurationKey(current.Addresses, current.DNS, current.MTU))
@@ -528,6 +546,9 @@ func (s *aTrustSession) Err() error {
 		return err
 	}
 	if err := s.client.SessionError(); err != nil {
+		if authenticationLost(err) {
+			err = ErrLoginRequired
+		}
 		s.packets.invalidate(err)
 		return err
 	}
@@ -579,26 +600,23 @@ func (s *aTrustSession) DialContext(ctx context.Context, network, address string
 			ctx = context.WithValue(ctx, resolve.ContextKeyResolveHost, canonical)
 			return s.client.DialTCP(ctx, &net.TCPAddr{IP: net.IPv4zero, Port: port})
 		}
-		if ips := s.dns[canonical]; len(ips) > 0 {
-			ip = ips[0]
-		} else {
-			ips, e := s.packets.lookupPacketHost(ctx, canonical, nil)
-			if e != nil {
-				return nil, e
-			}
-			if len(ips) == 0 {
-				return nil, errors.New("VPN DNS returned no addresses")
-			}
-			ip = net.IP(ips[0].AsSlice())
-		}
 		if chosen != nil {
 			ctx = context.WithValue(ctx, resolve.ContextKeyDomainResource, *chosen)
 			ctx = context.WithValue(ctx, resolve.ContextKeyResolveHost, canonical)
 		}
 	}
-	conn, err := s.client.DialTCP(ctx, &net.TCPAddr{IP: ip, Port: port})
-	if !errors.Is(err, zclient.ErrResourceNotFound) {
-		return conn, err
+	addresses, e := s.packets.lookupPacketHost(ctx, host, s.dns)
+	if e != nil {
+		return nil, e
 	}
-	return s.packets.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), portText))
+	return dialplan.Try(ctx, addresses, func(attempt context.Context, target netip.Addr) (net.Conn, error) {
+		if !target.Is4() {
+			return nil, ErrAddressFamily
+		}
+		conn, err := s.client.DialTCP(attempt, &net.TCPAddr{IP: net.IP(target.AsSlice()), Port: port})
+		if !errors.Is(err, zclient.ErrResourceNotFound) {
+			return conn, err
+		}
+		return s.packets.DialContext(attempt, "tcp", net.JoinHostPort(target.String(), portText))
+	}, func(e error) bool { return authenticationLost(e) || s.Err() != nil })
 }

@@ -14,6 +14,8 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/forward"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -159,21 +161,23 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 	if err := os.WriteFile(encrypted, pem.EncodeToMemory(block), 0600); err != nil {
 		t.Fatal(err)
 	}
-	agentRoot, err := os.MkdirTemp("/tmp", "och-agent-")
+	agentRoot, err := os.MkdirTemp(testutil.TempRoot(), "och-agent-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(agentRoot) })
 	agentSocket := filepath.Join(agentRoot, "agent.sock")
-	l, err := net.Listen("unix", agentSocket)
+	l, releasel, err := ipc.Listen(agentSocket)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(releasel)
 	t.Cleanup(func() { l.Close() })
-	failedAgent, err := net.Listen("unix", filepath.Join(agentRoot, "failed.sock"))
+	failedAgent, releasefailedAgent, err := ipc.Listen(filepath.Join(agentRoot, "failed.sock"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(releasefailedAgent)
 	t.Cleanup(func() { failedAgent.Close() })
 	go func() {
 		for {
@@ -184,10 +188,11 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 			c.Close()
 		}
 	}()
-	stalledAgent, err := net.Listen("unix", filepath.Join(agentRoot, "stalled.sock"))
+	stalledAgent, releasestalledAgent, err := ipc.Listen(filepath.Join(agentRoot, "stalled.sock"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(releasestalledAgent)
 	t.Cleanup(func() { stalledAgent.Close() })
 	go func() {
 		for {
@@ -224,10 +229,10 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 				p.PasswordEnv = "OCH_TEST_SSH_PASSWORD"
 			case "agent":
 				p.IdentityFile = ""
-				t.Setenv("SSH_AUTH_SOCK", agentSocket)
+				t.Setenv("SSH_AUTH_SOCK", l.Addr().String())
 			case "rejected-key-agent":
 				p.IdentityFile = rejected.profile.IdentityFile
-				t.Setenv("SSH_AUTH_SOCK", agentSocket)
+				t.Setenv("SSH_AUTH_SOCK", l.Addr().String())
 			case "key-unavailable-agent":
 				t.Setenv("SSH_AUTH_SOCK", filepath.Join(agentRoot, "missing.sock"))
 			case "key-failing-agent":

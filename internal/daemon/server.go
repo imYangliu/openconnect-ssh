@@ -4,23 +4,26 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
+	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/proxy"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
 type Reply struct {
+	Version string                     `json:"version,omitempty"`
+	Started time.Time                  `json:"started_at,omitzero"`
+	Details map[string]vpn.SessionInfo `json:"details,omitempty"`
+
+	Code          string             `json:"code,omitempty"`
 	TCPingVersion int                `json:"tcping_version,omitempty"`
 	TCPing        *TCPingResult      `json:"tcping,omitempty"`
 	PingVersion   int                `json:"ping_version,omitempty"`
@@ -31,6 +34,7 @@ type Reply struct {
 	Listeners     map[string]string  `json:"listeners,omitempty"`
 }
 type daemon struct {
+	started   time.Time
 	router    *routing.Router
 	sessions  *vpn.Manager
 	cancel    context.CancelFunc
@@ -46,48 +50,14 @@ type listenerBinding struct {
 }
 
 func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func(map[string]string)) error {
-	dir := filepath.Dir(c.Socket)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("socket directory must be a private directory (0700)")
-	}
-	lock, err := os.OpenFile(c.Socket+".lock", os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.New("OCH is already serving this socket")
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	if info, err := os.Lstat(c.Socket); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return errors.New("refusing to remove a non-socket at socket path")
-		}
-		probe, err := net.DialTimeout("unix", c.Socket, time.Second)
-		if err == nil {
-			probe.Close()
-			return errors.New("socket is already in use")
-		}
-		if err = os.Remove(c.Socket); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
-		return err
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	sessions := vpn.NewManager(ctx, c.Profiles, factory)
 	defer sessions.Close()
-	d := &daemon{sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
+	d := &daemon{started: time.Now().UTC(), sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
 	d.router = routing.New(c, sessions)
-	control, err := net.Listen("unix", c.Socket)
+	go watchNetwork(ctx, sessions.NetworkChanged)
+	control, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		return err
 	}
@@ -96,11 +66,8 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 		for _, l := range d.listeners {
 			l.Close()
 		}
-		os.Remove(c.Socket)
+		release()
 	}()
-	if err = os.Chmod(c.Socket, 0600); err != nil {
-		return err
-	}
 	addresses := make(map[string]string)
 	for name, l := range c.Listeners {
 		listener, err := net.Listen("tcp", l.Listen)
@@ -110,6 +77,8 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 		d.listeners = append(d.listeners, listenerBinding{Listener: listener, via: l.Via})
 		addresses[name] = listener.Addr().String()
 	}
+	stopEvents := observeEvents(c.Socket, sessions)
+	defer stopEvents()
 	d.wg.Add(1)
 	go d.accept(ctx, control, func(c net.Conn) { d.handleControl(ctx, c, addresses) })
 	mixed := proxy.NewHandler(sessions)
@@ -179,7 +148,9 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		result := d.diagnose(ctx, request)
 		json.NewEncoder(conn).Encode(Reply{Diagnostic: &result})
 	case "login":
-		d.handleLogin(ctx, conn, reader, request.Via)
+		d.handleLogin(ctx, conn, reader, request.Via, request.Fresh)
+	case "resume", "pause", "reconnect":
+		d.profileControl(ctx, conn, request)
 	case "ensure":
 		ensureCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
@@ -193,7 +164,13 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		}
 		json.NewEncoder(conn).Encode(reply)
 	case "status":
-		reply.Profiles = d.sessions.Status()
+		reply.Version = buildinfo.Version
+		reply.Started = d.started
+		reply.Details = d.sessions.Snapshot()
+		reply.Profiles = make(map[string]string, len(reply.Details))
+		for name, p := range reply.Details {
+			reply.Profiles[name] = p.State
+		}
 		reply.Listeners = addresses
 		json.NewEncoder(conn).Encode(reply)
 	case "stop":
@@ -219,6 +196,7 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 }
 
 type Request struct {
+	Fresh        bool          `json:"fresh,omitempty"`
 	Action       string        `json:"action"`
 	PingSequence int           `json:"ping_sequence,omitempty"`
 	Timeout      time.Duration `json:"timeout,omitempty"`

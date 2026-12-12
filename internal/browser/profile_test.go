@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 )
 
 func TestProfilePersistenceAndEphemeralCleanup(t *testing.T) {
@@ -64,11 +66,16 @@ func TestPersistentProfileRejectsUnsafeLocations(t *testing.T) {
 	root := t.TempDir()
 	public := filepath.Join(root, "public")
 	os.Mkdir(public, 0755)
-	os.Chmod(public, 0755)
+	testutil.Public(t, public)
 	private := filepath.Join(root, "private")
 	os.Mkdir(private, 0700)
 	link := filepath.Join(root, "linked")
-	os.Symlink(private, link)
+	if err := os.Symlink(private, link); err != nil {
+		link = filepath.Join(root, "ordinary-file")
+		if err = os.WriteFile(link, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	unmanaged := filepath.Join(root, "personal-browser")
 	os.Mkdir(unmanaged, 0700)
 	os.WriteFile(filepath.Join(unmanaged, "Preferences"), []byte("personal-fixture"), 0600)
@@ -97,7 +104,7 @@ func TestPersistentProfileRejectsSymlinkLockAndMarker(t *testing.T) {
 			outside := filepath.Join(root, "outside")
 			os.WriteFile(outside, []byte(profileMarker), 0600)
 			os.Remove(filepath.Join(profile, name))
-			os.Symlink(outside, filepath.Join(profile, name))
+			testutil.Link(t, outside, filepath.Join(profile, name))
 			if _, release, err := prepareProfile(profile); err == nil {
 				release()
 				t.Fatal("symlink profile metadata accepted")
@@ -113,8 +120,7 @@ func TestPersistentProfileRejectsSymlinkLockAndMarker(t *testing.T) {
 func TestRememberedProfileSurvivesBrowserCancellation(t *testing.T) {
 	root := t.TempDir()
 	profile := filepath.Join(root, "och-only")
-	executable := filepath.Join(root, "fixture-browser")
-	os.WriteFile(executable, []byte("#!/bin/sh\nexec sleep 30\n"), 0700)
+	executable := fixtureBrowser(t)
 	_, release, err := prepareProfile(profile)
 	if err != nil {
 		t.Fatal(err)

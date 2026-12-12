@@ -1,12 +1,32 @@
 # 原生 OCH 配置
 
-命令通过 `--config FILE` 选择 YAML，默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
+命令通过 `--config FILE` 选择 YAML，Windows 默认 `%LOCALAPPDATA%\och\config.yaml`，macOS 和 Linux 默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
+
+## 不用手写 YAML 的方式
+
+`och setup GATEWAY` 和 `och add GATEWAY` 生成下文的标准 YAML，已有配置不需要迁移。快捷模式下用 `--name NAME` 和 `--listen PORT` 可覆盖自动选择。协议、登录域和认证参数来自网关发现，认证状态以及经用户明确核对的私有证书仍使用 `auto` 路径。
+
+| 命令 | 作用 |
+| --- | --- |
+| `och config show [NAME] [--json]` | 查看磁盘上的安全摘要，隐藏账号、认证文件路径、密码环境变量和 URL 查询参数。 |
+| `och config set NAME.listen 10808` | 更新该配置的唯一监听器。已有监听器保留回环地址，没有监听器时新建同名的 127.0.0.1 监听器。 |
+| `och config set listeners.ID.listen '[::1]:10808'` | 通过监听器名称精确修改。一个 VPN 绑定多个监听器时使用此命令。 |
+
+端口范围为 1 到 65535，只接受回环 IP。冲突、无效值或存在并发编辑时不写文件。修改不会自动重启后台。磁盘上的配置用 `och config show` 查看，实际监听端口用 `och status` 查看。修改端口后还需更新依赖原地址的代理客户端或外部转发。
 
 ## socket
 
-顶层 `socket` 指定 Unix socket 的绝对路径。省略时使用配置目录下的 `run/och.sock`。路径需足够短以满足 Unix socket 限制；配置目录与运行目录只供当前用户使用。所有客户端必须指向同一个配置文件和 socket。
+Windows 使用命名管道，按当前用户 SID 和规范化后的 `socket` 路径区分。路径仅作为标识并确定后台运行目录，不会创建 Unix socket 文件。建议省略此字段。
+
+在 macOS 和 Linux 上，顶层 `socket` 指定 Unix socket 的绝对路径。省略时使用配置目录下的 `run/och.sock`。路径需足够短以满足 Unix socket 限制；配置目录与运行目录只供当前用户使用。所有客户端必须指向同一个配置文件和 socket。
+
+## 隧道域名解析
+
+隧道按已配置的地址族并发查询 A 和 AAAA。并发请求仅在同一 VPN 会话内按域名和记录类型合并。正向结果遵循地址和 CNAME 链中最短 TTL，最长五分钟，每会话最多 256 项。零 TTL 和失败结果不缓存。更换会话或检测到网络恢复时丢弃旧结果。网关静态名称映射和特殊 aTrust 域名资源仍优先按网关定义处理。策略里的系统 DNS 保持原有行为。
 
 ## profiles
+
+Windows 将下文的 `~/.config/och/` 替换为 `%LOCALAPPDATA%\och\`。`auth_state_file: auto` 生成 `.dpapi` 文件，显式指定的状态文件也使用当前用户的 DPAPI。认证目录须位于本地私有目录。Windows 路径推荐使用单引号或正斜杠。
 
 每个 `profiles.NAME` 是一个独立 VPN 配置。同一份 YAML 可以包含 AnyConnect 和 aTrust 配置。一个后台按名称管理各自的会话。名称 `direct` 保留给直连。
 
@@ -64,7 +84,7 @@ policies:
 
 每条规则必须且只能设置一种匹配条件：`domain` 精确域名，`domain_suffix` 域名及其子域，或 `cidr` 网段。`via` 为 VPN 名称或 `direct`。规则按书写顺序匹配，未命中直接连接；不支持任意 Mihomo 规则语法。
 
-域名匹配忽略大小写与尾部点，并检查域名标签边界。需要 CIDR 匹配时使用系统 DNS，实际连接已选定的 IP，不重新解析。多地址处理以首个命中的规则和该规则命中的地址为准。内网域名应在 CIDR 规则之前配置域名规则，避免过早依赖系统 DNS。
+域名匹配忽略大小写与尾部点，并检查域名标签边界。需要 CIDR 匹配时使用系统 DNS，实际连接已选定的 IP，不重新解析。多地址处理只在首个命中规则允许的地址中重试。已选 VPN 不会回落到直连。内网域名应在 CIDR 规则之前配置域名规则，避免过早依赖系统 DNS。
 
 `--via NAME` 明确指定连接后端，绕过自动规则。固定 VPN 的域名由该后端解析或交给网关连接。首版不支持自定义策略 DNS 服务器或 Fake IP 映射；调用方应提供域名或真实 IP。
 
@@ -77,7 +97,7 @@ policies:
 
 有效缓存会在新进程的首次连接时恢复。明确失效时需要重新登录；网络故障不会直接清除缓存。`och logout --via NAME` 关闭该配置的连接并清理其缓存，不影响其他配置。
 
-不要将认证状态文件放进源码仓库。文件权限保护不等于加密，缓存中的 cookie 属于敏感认证数据。向导默认把状态放在用户私有目录，而不是 YAML 所在目录。
+不要将认证状态文件放进源码仓库。Windows 使用 DPAPI，Unix 使用文件权限保护。两种平台的 cookie 都属于敏感认证数据。向导默认把状态放在用户私有目录，而不是 YAML 所在目录。
 
 ## ssh 与 forwards
 
@@ -122,7 +142,7 @@ forwards:
 | `password_env` | 可选 SSH 密码的环境变量名；指定变量必须非空。不保存明文密码。 |
 | `key_passphrase_env` | 加密私钥口令的环境变量名，要求设置 `identity_file`，指定变量必须非空。 |
 
-密钥和 known_hosts 路径必须是绝对路径或以 `~/` 开头。`~/` 使用运行命令的用户 HOME 展开，不执行 shell、环境变量或 OpenSSH token 替换。SSH agent 通过当前命令的 `SSH_AUTH_SOCK` 使用。认证过程在前台进程中完成，未将 SSH 私钥或密码发送到 VPN 后台。SSH 握手使用配置的服务器名称和端口检查 known_hosts，即使其底层连接通过 Unix socket 传输。
+密钥和 known_hosts 路径必须是绝对路径或以 `~/` 开头。`~/` 使用运行命令的用户主目录展开，Windows 也接受 `~\`，不执行 shell、环境变量或 OpenSSH token 替换。SSH agent 通过当前命令的 `SSH_AUTH_SOCK` 使用。Windows 支持本地 agent 命名管道，未设置该变量、私钥和密码认证时会尝试 Windows OpenSSH 默认管道。认证过程在前台进程中完成，未将 SSH 私钥或密码发送到 VPN 后台。SSH 握手使用配置的服务器名称和端口检查 known_hosts，即使底层连接通过 Unix socket 或 Windows 命名管道传输。
 
 每个 `forwards.NAME` 的字段：
 

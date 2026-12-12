@@ -64,7 +64,7 @@ func (c *Config) normalizeForwards() error {
 			if *path == "" {
 				continue
 			}
-			if strings.HasPrefix(*path, "~/") {
+			if strings.HasPrefix(filepath.ToSlash(*path), "~/") {
 				home, err := os.UserHomeDir()
 				if err != nil || !filepath.IsAbs(home) {
 					return fmt.Errorf("SSH %s: ~/ paths require an absolute home directory", name)

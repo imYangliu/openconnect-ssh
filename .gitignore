@@ -13,6 +13,8 @@ secrets.env
 
 /bin/
 /build/
+/dist/
+/vendor/
 
 # Local investigation notes and diagnostic helpers.
 .audit/

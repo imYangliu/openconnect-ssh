@@ -22,9 +22,13 @@ listeners:
       - domain: example.com
         cidr: 10.0.0.0/8
         via: direct`} {
-		os.WriteFile(path, []byte("socket: /tmp/och-test.sock\n"+body), 0600)
+		os.WriteFile(path, []byte(testSocket()+body), 0600)
 		if _, err := Load(path); err == nil {
 			t.Fatal("unsafe config accepted", body)
 		}
 	}
+}
+
+func testSocket() string {
+	return "socket: " + filepath.VolumeName(os.TempDir()) + "/tmp/och-test.sock\n"
 }

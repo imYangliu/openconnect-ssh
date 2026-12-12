@@ -26,6 +26,7 @@ type CertificateInfo struct {
 	NotAfter time.Time
 }
 type BootstrapOptions struct {
+	Fresh             bool
 	Password          string
 	PasswordPrompt    func(context.Context) (string, error)
 	Browser           CASCallback

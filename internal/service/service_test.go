@@ -5,10 +5,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
-	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
@@ -38,6 +39,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 func TestServiceDefinitionsContainOnlyPathsAndEscapeThem(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix unit paths; Windows XML is tested separately")
+	}
 	for _, platform := range []string{"darwin", "linux"} {
 		path, b, err := Definition(platform, "/tmp/user", "/tmp/with spaces%$value/och", "/tmp/config%$value.yaml")
 		if err != nil || path == "" {
@@ -68,7 +72,7 @@ func TestServiceDefinitionsContainOnlyPathsAndEscapeThem(t *testing.T) {
 	}
 }
 func TestStartUsesIsolatedDaemonAndStopsCleanly(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "och-start-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-start-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,25 +107,24 @@ func TestStartUsesIsolatedDaemonAndStopsCleanly(t *testing.T) {
 	conn.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		conn, e := net.DialTimeout("unix", sock, 20*time.Millisecond)
-		if e != nil {
+		if !IsRunning(context.Background(), c) {
 			return
 		}
-		conn.Close()
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("daemon did not stop")
 }
 func TestStartRejectsPublicRuntimeFile(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "och-lock-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-lock-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
 	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
-	os.WriteFile(c.Socket+".start.lock", nil, 0644)
+	os.WriteFile(c.Socket+".start.lock", nil, 0600)
+	testutil.Public(t, c.Socket+".start.lock")
 	err = Start(context.Background(), "/does/not/exist", "/does/not/exist", c)
-	if err == nil || !strings.Contains(err.Error(), "0600") {
+	if err == nil || !strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}
 }

@@ -16,6 +16,8 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
 	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 	"go.yaml.in/yaml/v3"
 )
@@ -35,12 +37,12 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 	s := newSSHFixture(t, false)
 	target := responseServer(t)
 	host, port, _ := net.SplitHostPort(target)
-	root, err := os.MkdirTemp("/tmp", "och-doctor-cli-")
+	root, err := os.MkdirTemp(testutil.TempRoot(), "och-doctor-cli-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	binary := filepath.Join(root, "och")
+	binary := filepath.Join(root, "och.exe")
 	if body, err := exec.Command("go", "build", "-o", binary, "../../cmd/och").CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v %s", err, body)
 	}
@@ -113,7 +115,7 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 		defer cancel()
 		cmdArgs := append([]string{"doctor", "--config", configPath, "--json"}, args...)
 		command := exec.CommandContext(timeout, binary, cmdArgs...)
-		command.Env = []string{"HOME=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
+		command.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
 		var stderr strings.Builder
 		command.Stderr = &stderr
 		body, err := command.Output()
@@ -211,16 +213,17 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 		t.Fatalf("bad config not diagnosed %+v", report)
 	}
 	command := exec.Command(binary, "doctor", "--config", path)
-	command.Env = []string{"HOME=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
+	command.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
 	body, err := command.CombinedOutput()
 	if err != nil || !strings.Contains(string(body), "OCH doctor") || !strings.Contains(string(body), "observed state only") {
 		t.Fatalf("human output: %v %s", err, body)
 	}
 	oldPath := filepath.Join(root, "old.sock")
-	old, err := net.Listen("unix", oldPath)
+	old, release, err := ipc.Listen(oldPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer release()
 	defer old.Close()
 	oldDone := make(chan struct{})
 	go func() {

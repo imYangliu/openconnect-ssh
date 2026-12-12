@@ -2,7 +2,30 @@
 
 OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/HTTP 混合代理。它面向通过 SSH 访问校内服务器的场景，也可以作为 sing-box 等应用的 VPN 代理出口。
 
-**当前版本为 `v0.0.2`。** 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+**当前源码版本为 `v0.1.0`。** 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+
+### 一条命令配置 VPN
+
+知道网关时，直接输入地址。下面以华东师范大学为例。
+
+```bash
+och setup vpn.ecnu.edu.cn
+och config show ecnu
+```
+
+OCH 自动发现协议和认证方式，推导配置名并分配回环代理端口。按提示登录和核对私有证书即可，无需手写 YAML。Windows 解压包中的命令为 `.\bin\och.exe`。需要配置 SSH 别名或自启动时可以使用完整向导 `och setup`。
+
+### 命令行和可选桌面菜单
+
+```bash
+och connect campus
+och status --watch
+och profile list
+och logs --tail 20
+och tray
+```
+
+[桌面菜单](docs/desktop.md)支持 Windows 通知区域和 macOS 菜单栏。单独的桌面进程提供状态图标、登录提醒、连接控制、复制代理地址和可选登录自启动。Linux 与无桌面环境只需 CLI。使用说明见[连接控制和状态查询](docs/usage.md)。
 
 ## 为什么做 OCH
 
@@ -18,6 +41,19 @@ OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/
 
 ## 快速开始
 
+### Windows x64
+
+在已解压的 Windows 包中，打开 PowerShell 并运行 `.\bin\och.exe setup`。从源码构建请先安装 Go 1.25.6 或更新版本，执行以下命令。
+
+```powershell
+.\scripts\build-windows.ps1
+.\build\bin\och.exe setup
+```
+
+支持用户范围的 DPAPI 状态保存、独立 Edge / Chrome 登录、按用户注册登录任务和 Windows OpenSSH 配置。[Windows 使用与验收说明](docs/windows.md)包含升级、后台管理、离线构建和故障排查步骤。
+
+### macOS 和 Linux
+
 在 macOS 或 Linux 上准备 Go 1.25.6 或更新版本、make，以及 VPN 账号。运行以下命令安装到用户目录：
 
 ```bash
@@ -28,7 +64,7 @@ export PATH="$HOME/.local/bin:$PATH"
 och --help
 ```
 
-安装器从当前 checkout 构建，不下载 release，也不安装 OpenConnect。也可从[发布页](https://github.com/imYangliu/openconnect-ssh/releases)下载 `v0.0.2` 的 macOS arm64 或 Linux x86_64 预编译包。预编译包对应其标签版本，压缩包包含许可证、完整源代码和 vendored 依赖。旧版 `v0.1.0-alpha.2` 使用外部 OpenConnect，不支持原生命令。
+安装器从当前 checkout 构建，不下载 release，也不安装 OpenConnect。可在[发布页](https://github.com/imYangliu/openconnect-ssh/releases)检查已发布的标签与预编译包。预编译包对应其标签版本，压缩包包含许可证、完整源代码和 vendored 依赖。旧版 `v0.1.0-alpha.2` 使用外部 OpenConnect，不支持原生命令。
 
 然后运行首次配置向导：
 
@@ -46,6 +82,7 @@ och setup
 | --- | --- |
 | AnyConnect | 已用一套实际校园配置验证认证、SSH 登录、固定/自动分流、SOCKS5 和 HTTP CONNECT。 |
 | aTrust | 已用一套校园 CAS 配置验证原生会话、SSH 登录、SOCKS5 和 HTTP CONNECT；该环境使用用户确认的精确通道证书固定。 |
+| Windows | x64 原生版使用命名管道。已通过隔离的 AnyConnect、aTrust 状态恢复、浏览器 CAS 和 Windows OpenSSH 测试。实际校园网和登录触发仍待验收。 |
 | macOS | 已在 Apple Silicon 上运行和验证。 |
 | Linux | amd64 交叉编译通过；真实部署需单独验收。 |
 | 认证 | 支持已实现的密码认证流程；AnyConnect 可传入已认证 cookie；aTrust CAS 可用 `och login` 交互登录。其他 MFA/扫码方式未完整支持。 |
@@ -68,6 +105,6 @@ och setup
 
 ## 开发与许可
 
-运行 `make check` 完成构建、vet、Go 测试及隔离集成检查，不需要真实 VPN 凭据。贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+Windows 在 PowerShell 中运行 `.\scripts\build-windows.ps1 -Check`，Linux 和 macOS 运行 `make check`，完成构建、vet、Go 测试及隔离集成检查，不需要真实 VPN 凭据。贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 OCH 原始代码保留 MIT 许可，原生 VPN 依赖包含 GPL/AGPL 代码，组合二进制不能标为仅 MIT。依赖来源与分发材料见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

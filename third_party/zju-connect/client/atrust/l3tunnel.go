@@ -345,3 +345,17 @@ func (t *L3Tunnel) finishConnect(nodeGroupID string, call *l3TunnelConnectCall, 
 		go t.forwardFromConn(nodeGroupID, conn)
 	}
 }
+
+// Reconnecting reports a pending data channel rebuild without exposing
+// endpoint addresses or session secrets. A lazily unused tunnel is healthy.
+func (c *Client) Reconnecting() bool {
+	c.l3TunnelMu.Lock()
+	tunnel := c.l3Tunnel
+	c.l3TunnelMu.Unlock()
+	if tunnel == nil {
+		return false
+	}
+	tunnel.connsMu.Lock()
+	defer tunnel.connsMu.Unlock()
+	return len(tunnel.connecting) > 0
+}

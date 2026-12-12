@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/proxy"
 )
 
 func RequestControl(ctx context.Context, c config.Config, request Request) (net.Conn, Reply, error) {
 	var reply Reply
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.Socket)
+	conn, err := ipc.Dial(ctx, c.Socket)
 	if err != nil {
 		return nil, reply, fmt.Errorf("OCH service unavailable; run och serve --config <path>: %w", err)
 	}
@@ -36,6 +37,14 @@ func RequestControl(ctx context.Context, c config.Config, request Request) (net.
 	}
 	reader := bufio.NewReaderSize(conn, 64*1024)
 	line, err := reader.ReadSlice('\n')
+	if request.Action == "status" && errors.Is(err, bufio.ErrBufferFull) {
+		body := append([]byte(nil), line...)
+		for errors.Is(err, bufio.ErrBufferFull) && len(body) < 2<<20 {
+			line, err = reader.ReadSlice('\n')
+			body = append(body, line...)
+		}
+		line = body
+	}
 	if err == nil {
 		err = json.Unmarshal(line, &reply)
 	}

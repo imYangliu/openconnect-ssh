@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
 )
 
 func (s *packetSession) dialTCP(ctx context.Context, address string) (net.Conn, error) {
@@ -19,31 +21,48 @@ func (s *packetSession) dialTCP(ctx context.Context, address string) (net.Conn, 
 	if _, err := netip.ParseAddr(host); err == nil {
 		return s.stack.DialContext(ctx, "tcp", address)
 	}
-	addresses, err := s.lookupPacketHost(ctx, host, nil)
+	lookup, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results, n, err := s.queryFamilies(lookup, host, "tcp")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("VPN DNS lookup failed: %w", err)
 	}
-	for i, ip := range addresses {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	var lastDial error
+	for ; n > 0; n-- {
+		var r dnsResult
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case r = <-results:
 		}
+		if r.err != nil {
+			err = r.err
+			continue
+		}
+		// Start with the first family to respond, keeping the second lookup
+		// alive for failover even when it is slower than the first one.
 		dialCtx := ctx
-		cancel := func() {}
-		if deadline, ok := ctx.Deadline(); ok {
-			remaining := time.Until(deadline) / time.Duration(len(addresses)-i)
-			dialCtx, cancel = context.WithTimeout(ctx, remaining)
+		stop := func() {}
+		if n > 1 {
+			budget := 3 * time.Second
+			if deadline, ok := ctx.Deadline(); ok {
+				budget = min(budget, time.Until(deadline)/2)
+			}
+			dialCtx, stop = context.WithTimeout(ctx, budget)
 		}
-		var conn net.Conn
-		conn, err = s.stack.DialContext(dialCtx, "tcp", net.JoinHostPort(ip.String(), port))
-		cancel()
-		if err == nil {
+		conn, e := dialplan.Try(dialCtx, r.ips, func(attempt context.Context, ip netip.Addr) (net.Conn, error) {
+			return s.stack.DialContext(attempt, "tcp", net.JoinHostPort(ip.Unmap().String(), port))
+		}, nil)
+		stop()
+		if e == nil {
 			return conn, nil
 		}
+		lastDial = e
 	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	if lastDial != nil {
+		return nil, lastDial
 	}
-	return nil, err
+	return nil, fmt.Errorf("VPN DNS lookup failed: %w", err)
 }
 
 var (
@@ -52,6 +71,9 @@ var (
 )
 
 func (s *packetSession) lookupPacketHost(ctx context.Context, host string, hosts map[string][]net.IP) ([]netip.Addr, error) {
+	return s.lookupHost(ctx, host, hosts, "")
+}
+func (s *packetSession) lookupHost(ctx context.Context, host string, hosts map[string][]net.IP, network string) ([]netip.Addr, error) {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		return []netip.Addr{ip.Unmap()}, nil
 	}
@@ -64,7 +86,7 @@ func (s *packetSession) lookupPacketHost(ctx context.Context, host string, hosts
 			}
 		}
 	} else {
-		resolved, err := s.lookupTunnelDNS(ctx, canonical)
+		resolved, err := s.lookupTunnelDNS(ctx, canonical, network)
 		if err != nil {
 			return nil, fmt.Errorf("VPN DNS lookup failed: %w", err)
 		}
@@ -103,7 +125,7 @@ func (s *packetSession) dialPacket(ctx context.Context, network, address string,
 	default:
 		return nil, errors.New("unsupported VPN packet network")
 	}
-	addresses, err := s.lookupPacketHost(ctx, host, hosts)
+	addresses, err := s.lookupHost(ctx, host, hosts, network)
 	if err != nil {
 		return nil, err
 	}

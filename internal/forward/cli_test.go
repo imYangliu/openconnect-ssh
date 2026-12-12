@@ -17,6 +17,7 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
 	"github.com/imyangliu/openconnect-ssh/internal/forward"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 	"go.yaml.in/yaml/v3"
 )
@@ -36,12 +37,12 @@ func TestCompiledCLINativeForwardingThroughIPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp("/tmp", "och-forward-cli-")
+	root, err := os.MkdirTemp(testutil.TempRoot(), "och-forward-cli-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	binary := filepath.Join(root, "och")
+	binary := filepath.Join(root, "och.exe")
 	build := exec.Command("go", "build", "-o", binary, "../../cmd/och")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
@@ -111,13 +112,14 @@ func TestCompiledCLINativeForwardingThroughIPC(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"forward", "--config", path}, tc.args...)
 			command := exec.Command(binary, args...)
-			command.Env = []string{"HOME=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
+			command.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
 			var stdout bytes.Buffer
 			command.Stdout = &stdout
 			stderr, err := command.StderrPipe()
 			if err != nil {
 				t.Fatal(err)
 			}
+			testutil.PrepareInterrupt(command)
 			if err := command.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -152,7 +154,7 @@ func TestCompiledCLINativeForwardingThroughIPC(t *testing.T) {
 			for _, name := range tc.readyNames {
 				assertExchange(t, readyEvent(t, events, name))
 			}
-			if err := command.Process.Signal(os.Interrupt); err != nil {
+			if err := testutil.Interrupt(command); err != nil {
 				t.Fatal(err)
 			}
 			select {

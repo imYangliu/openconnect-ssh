@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -100,7 +101,7 @@ func runDoctor(ctx context.Context, path string, o doctorOptions) error {
 				report.Route = result.Route
 				for i := range result.Checks {
 					if result.Checks[i].Code == "login_required" && result.Route != nil {
-						result.Checks[i].Advice = fmt.Sprintf("Run och login --config %q --via %q.", path, result.Route.Via)
+						result.Checks[i].Advice = fmt.Sprintf("Run och login --config %s --via %s.", cliQuote(path), cliQuote(result.Route.Via))
 					}
 				}
 				report.Checks = append(report.Checks, result.Checks...)
@@ -161,7 +162,7 @@ func doctorStatus(ctx context.Context, c config.Config, path string, report *dia
 		} else if diagnostic.NetworkCode(err) == "timeout" || diagnostic.NetworkCode(err) == "canceled" {
 			code = diagnostic.NetworkCode(err)
 		}
-		report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "failed", Code: code, Message: "The configured OCH service did not answer its status request.", Advice: fmt.Sprintf("Run och serve --config %q, or inspect the existing service.", path)})
+		report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "failed", Code: code, Message: "The configured OCH service did not answer its status request.", Advice: fmt.Sprintf("Run och serve --config %s, or inspect the existing service.", cliQuote(path))})
 		return false
 	}
 	report.Profiles = reply.Profiles
@@ -213,4 +214,11 @@ func printDoctor(report diagnostic.Report, jsonOutput bool) error {
 		return errors.New("doctor found failed checks")
 	}
 	return nil
+}
+
+func cliQuote(s string) string {
+	if runtime.GOOS == "windows" {
+		return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+	}
+	return fmt.Sprintf("%q", s)
 }

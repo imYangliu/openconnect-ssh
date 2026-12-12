@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/browser"
+	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
 	"github.com/imyangliu/openconnect-ssh/internal/discovery"
@@ -25,15 +27,27 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
+const version = buildinfo.Version
+
 const help = `och — native VPN sessions and SSH routing
 
-  och setup [--server URL]                   Configure, authenticate and start
+  och --version                              Show version and platform
+  och setup [GATEWAY]                         Quick setup or interactive wizard
+  och add GATEWAY [--name NAME] [--listen PORT]   Add another VPN
+  och config show [NAME] [--json]             Show saved settings without secrets
+  och config set NAME.listen PORT             Change the saved loopback proxy port
+  och remove NAME [--yes]                     Remove a VPN and its listeners
   och auth-info --server URL                 Discover public authentication methods
-  och service install --config FILE          Install a user login service
-  och serve --config FILE                    Run the shared VPN service
-  och status --config FILE                   Show session and listener state
+` + serviceHelp + `  och serve --config FILE                    Run the shared VPN service
+  och connect NAME                           Activate a VPN using saved authentication
+  och disconnect NAME                        Pause this VPN without clearing authentication
+  och reconnect NAME                         Replace this VPN session
+  och status [--json|--text] [--watch]       Inspect sessions, connections and bytes
+  och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
+  och profile list|show|add|remove            Manage VPN profiles
   och stop --config FILE                     Stop this service
-  och login --via NAME [--remember] [--browser PATH]       Authenticate or restore a VPN
+  och login --via NAME [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
+  och tray [--config FILE]                   Launch the optional desktop menu
   och logout --via NAME                      Close this VPN and forget saved authentication
   och proxy-command --config FILE --via NAME HOST PORT
   och proxy-command --config FILE --policy NAME HOST PORT
@@ -58,19 +72,53 @@ func Run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "version") {
+		fmt.Printf("och %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+		return nil
+	}
+	if args[0] == "status" || args[0] == "logs" || args[0] == "profile" || args[0] == "config" || args[0] == "remove" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		var err error
+		switch args[0] {
+		case "status":
+			err = runStatus(ctx, args[1:])
+		case "logs":
+			err = logsCommand(ctx, args[1:])
+		case "config":
+			err = configCommand(ctx, args[1:], os.Stdout)
+		case "remove":
+			err = removeCommand(ctx, args[1:])
+		case "profile":
+			err = profileCommand(ctx, args[1:])
+		}
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	var action string
 	command := args[0]
+	addOnly := command == "add"
+	if addOnly {
+		command = "setup"
+	}
 	arguments := args[1:]
 	if command == "service" {
-		if len(arguments) == 0 || arguments[0] != "install" {
-			return errors.New("use och service install --config FILE")
+		if len(arguments) == 0 || arguments[0] == "-h" || arguments[0] == "--help" {
+			fmt.Print(serviceHelp)
+			return nil
 		}
-		arguments = arguments[1:]
+		action, arguments = arguments[0], arguments[1:]
 	}
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	configFile := flags.String("config", config.DefaultPath(), "configuration file")
 	var via, policy, browserPath, server, protocol string
-	var remember bool
+	var remember, fresh, serviceJSON bool
+	if command == "service" && action == "status" {
+		flags.BoolVar(&serviceJSON, "json", false, "machine-readable status")
+	}
 	var sshName string
 	var reverse bool
 	var doctorJSON bool
@@ -108,6 +156,7 @@ func Run(args []string) error {
 		flags.StringVar(&browserPath, "browser", "", "Chrome/Chromium/Edge executable")
 	}
 	if command == "login" {
+		flags.BoolVar(&fresh, "fresh", false, "replace the active session and authenticate without cached state")
 		flags.BoolVar(&remember, "remember", false, "retain a private OCH browser login profile")
 	}
 	if command == "setup" || command == "auth-info" {
@@ -116,12 +165,16 @@ func Run(args []string) error {
 	}
 	var noRemember bool
 	if command == "setup" {
+		flags.Usage = func() {
+			fmt.Fprintf(flags.Output(), "Usage: och %s [GATEWAY] [flags]\nExample: och %s vpn.example.edu --listen 10808\n", args[0], args[0])
+			flags.PrintDefaults()
+		}
 		flags.StringVar(&setupOptions.Name, "name", "", "VPN profile name")
 		flags.StringVar(&setupOptions.AuthType, "auth-type", "", "advertised authentication type")
 		flags.StringVar(&setupOptions.LoginDomain, "login-domain", "", "advertised login domain")
 		flags.StringVar(&setupOptions.AuthGroup, "auth-group", "", "AnyConnect authentication group")
 		flags.StringVar(&setupOptions.Username, "username", "", "VPN username")
-		flags.StringVar(&setupOptions.Listen, "listen", "", "loopback mixed proxy address")
+		flags.StringVar(&setupOptions.Listen, "listen", "", "mixed proxy port or loopback IP:port")
 		flags.StringVar(&setupOptions.PasswordEnv, "password-env", "", "read an initial password from this environment variable")
 		flags.BoolVar(&setupOptions.NonInteractive, "non-interactive", false, "require all choices in flags; never approve new certificates")
 		flags.BoolVar(&setupOptions.NoStart, "no-start", false, "save configuration without starting a service")
@@ -130,11 +183,15 @@ func Run(args []string) error {
 		flags.BoolVar(&noRemember, "no-remember", false, "discard the dedicated browser profile after setup")
 	}
 	switch command {
-	case "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
+	case "tray", "connect", "disconnect", "reconnect", "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
 	default:
 		return errors.New("unknown command; run och --help")
 	}
-	if err := flags.Parse(arguments); err != nil {
+	parse := flags.Parse
+	if command == "setup" {
+		parse = func(a []string) error { return parseSettings(flags, a) }
+	}
+	if err := parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
@@ -146,6 +203,12 @@ func Run(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if command == "tray" {
+		if flags.NArg() != 0 {
+			return errors.New("tray accepts only --config")
+		}
+		return launchTray(path)
+	}
 	if command == "auth-info" {
 		if server == "" || flags.NArg() != 0 {
 			return errors.New("auth-info requires --server URL and no positional arguments")
@@ -157,14 +220,22 @@ func Run(args []string) error {
 		return json.NewEncoder(os.Stdout).Encode(result)
 	}
 	if command == "setup" {
-		if flags.NArg() != 0 {
-			return errors.New("setup takes no positional arguments")
+		setupOptions.Server, setupOptions.Quick, err = setupGateway(flags, server, addOnly)
+		if err != nil {
+			return err
 		}
-		setupOptions.ConfigPath, setupOptions.Server, setupOptions.Protocol = path, server, protocol
+		setupOptions.AddOnly = addOnly
+		setupOptions.ConfigPath, setupOptions.Protocol = path, protocol
 		runner := setup.Runner{ReadSecret: readPassword, BrowserFor: func(name string, p config.Profile) vpn.CASCallback {
 			return browserHandler(name, p, browserPath, !noRemember)
 		}}
 		return runner.Run(ctx, setupOptions)
+	}
+	if command == "service" {
+		if flags.NArg() != 0 {
+			return errors.New("service takes no positional arguments after its subcommand")
+		}
+		return runService(ctx, action, path, serviceJSON)
 	}
 	if command == "doctor" {
 		return runDoctor(ctx, path, doctorOptions{via: via, policy: policy, ssh: sshName, forward: forwardName, json: doctorJSON, timeout: doctorTimeout, args: flags.Args()})
@@ -174,6 +245,32 @@ func Run(args []string) error {
 		return err
 	}
 	switch command {
+	case "connect", "disconnect", "reconnect":
+		if flags.NArg() != 1 {
+			return fmt.Errorf("use och %s NAME", command)
+		}
+		name := flags.Arg(0)
+		if _, ok := c.Profiles[name]; !ok || name == "direct" {
+			return fmt.Errorf("unknown VPN profile %q", name)
+		}
+		if command != "disconnect" && !service.IsRunning(ctx, c) {
+			exe, e := os.Executable()
+			if e != nil {
+				return e
+			}
+			if err = service.StartManaged(ctx, exe, path, c); err != nil {
+				return err
+			}
+		}
+		if err = daemon.Control(ctx, c, command, name); err != nil {
+			return err
+		}
+		if command == "disconnect" {
+			fmt.Printf("%s paused; authentication retained\n", name)
+		} else {
+			fmt.Printf("%s connected\n", name)
+		}
+		return nil
 	case "tcping":
 		ping.via, ping.args = via, flags.Args()
 		return runTCPing(ctx, c, ping, os.Stdout)
@@ -196,7 +293,7 @@ func Run(args []string) error {
 		if flags.NArg() != 0 || via == "" {
 			return errors.New("login requires --via NAME and no positional arguments")
 		}
-		if err := daemon.Login(ctx, c, via, vpn.BootstrapOptions{Browser: browserHandler(via, c.Profiles[via], browserPath, remember), PasswordPrompt: readPassword}); err != nil {
+		if err := daemon.Login(ctx, c, via, vpn.BootstrapOptions{Fresh: fresh, Browser: browserHandler(via, c.Profiles[via], browserPath, remember), PasswordPrompt: readPassword}); err != nil {
 			return err
 		}
 		fmt.Fprintln(os.Stdout, "VPN authentication complete")
@@ -217,28 +314,12 @@ func Run(args []string) error {
 		}
 		fmt.Fprintln(os.Stdout, "VPN session stopped and saved authentication removed. Remembered browser SSO state is unchanged.")
 		return nil
-	case "service":
-		if flags.NArg() != 0 {
-			return errors.New("service install takes no positional arguments")
-		}
-		if service.IsRunning(ctx, c) {
-			return errors.New("service already running; stop it before installing a user service")
-		}
-		executable, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		if err = service.Install(ctx, executable, path); err != nil {
-			return err
-		}
-		fmt.Fprintln(os.Stdout, "User login service installed")
-		return nil
 	case "serve":
 		if flags.NArg() != 0 {
 			return errors.New("serve takes no positional arguments")
 		}
 		return daemon.Serve(ctx, c, vpn.NewNativeSession, func(map[string]string) { fmt.Fprintln(os.Stderr, "OCH ready:", c.Socket) })
-	case "status", "stop":
+	case "stop":
 		if flags.NArg() != 0 {
 			return errors.New(command + " takes no positional arguments")
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 	"golang.org/x/net/icmp"
@@ -107,7 +108,7 @@ func TestPingTimeoutCancellationAndDisconnect(t *testing.T) {
 			})
 			request := Request{Action: "ping", Timeout: time.Second, PingSequence: 1, Request: routing.Request{Via: "campus", Host: "192.0.2.9"}}
 			if mode == "disconnect" {
-				conn, err := net.Dial("unix", c.Socket)
+				conn, err := ipc.Dial(context.Background(), c.Socket)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -182,10 +183,11 @@ func TestPingRejectsOldAndMalformedProtocol(t *testing.T) {
 		}
 		t.Cleanup(func() { os.RemoveAll(dir) })
 		path := filepath.Join(dir, "och.sock")
-		listener, err := net.Listen("unix", path)
+		listener, release, err := ipc.Listen(path)
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer release()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -275,7 +277,7 @@ func TestPingDisconnectClosesOpenSocket(t *testing.T) {
 			return pingRemoteConn{client}, nil
 		}}, nil
 	})
-	conn, err := net.Dial("unix", c.Socket)
+	conn, err := ipc.Dial(context.Background(), c.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}

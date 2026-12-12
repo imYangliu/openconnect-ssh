@@ -82,7 +82,7 @@ func (s *sshSession) connect(ctx context.Context) (*sshConnection, error) {
 		return nil, errors.New("could not load SSH known_hosts_file")
 	}
 	clientConfig := &ssh.ClientConfig{User: s.profile.Username, HostKeyCallback: func(host string, _ net.Addr, key ssh.PublicKey) error {
-		// IPC's peer is a Unix socket; host identity is the configured SSH endpoint.
+		// IPC's peer is a local control endpoint; host identity is the configured SSH endpoint.
 		if err := verify(host, logicalAddress(s.profile.Address), key); err != nil {
 			return fmt.Errorf("SSH host key verification failed: %w", err)
 		}
@@ -117,8 +117,8 @@ func (s *sshSession) connect(ctx context.Context) (*sshConnection, error) {
 		clientConfig.Auth = append(clientConfig.Auth, ssh.Password(password))
 	}
 	var agentConn net.Conn
-	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
-		agentConn, err = (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	if socket := agentAddress(len(signers) == 0 && len(clientConfig.Auth) == 0); socket != "" {
+		agentConn, err = dialAgent(ctx, socket)
 		if err != nil && len(signers) == 0 && len(clientConfig.Auth) == 0 {
 			return nil, errors.New("could not connect to SSH agent")
 		}

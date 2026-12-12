@@ -4,7 +4,9 @@
 
 ## 1. 安装 CLI
 
-在仓库根目录执行：
+Windows 用户请先阅读 [Windows 指南](windows.md)。在发布包中运行 `.\bin\och.exe setup`，或在源码目录执行 `.\scripts\build-windows.ps1` 后运行 `.\build\bin\och.exe setup`。下文的 `och` 可替换为对应的程序路径。
+
+macOS 和 Linux 用户在仓库根目录执行以下命令。
 
 ```bash
 bash install.sh --prefix "$HOME/.local"
@@ -16,7 +18,73 @@ och --help
 
 如果只想在源码目录运行，执行 `make build`，再用 `./build/bin/och` 替代本文中的 `och`。已有其他版本时，用 `command -v och` 确认实际路径。更新二进制后，已经运行的后台进程仍是旧版本；需要通过对应服务管理器重启后才能使用新增命令。
 
+## 可选桌面集成
+
+运行 `och tray` 或双击 Windows 版 `och-tray.exe`、macOS 版 `OCH.app`。支持 `--config FILE`。菜单只读取本地状态，不会为展示状态发起 VPN 登录或目标探测。需要主动放弃当前活动会话并跳过磁盘认证缓存时，可运行 `och login --fresh --via campus`。该操作会断开现有连接。更多说明见 [桌面菜单](desktop.md)。
+
+## 每个 VPN 的连接控制
+
+```bash
+och connect campus
+och disconnect campus
+och reconnect campus
+och login --via campus
+och logout --via campus
+```
+
+所有命令都可在命令名和位置参数之间加入 `--config FILE`。连接或重连会按需启动后台，优先恢复保存的认证。需要交互时执行 login。主动断开会关闭该配置的连接并暂停按需拨号，保留认证文件。connect、reconnect 或 login 可以解除暂停。暂停只作用于当前后台生命周期。logout 还清除该 VPN 的原生认证。stop 会结束整个后台。旧版后台请先停止，再从新版程序启动。
+
+后台使用协议心跳、认证刷新结果和本机网络接口变化判断健康状况，不对公共地址发送周期探测。瞬时网络失败从 1 秒开始退避，最长 60 秒。认证失效等待显式登录。网络恢复或唤醒时，主动恢复之前有需求的配置，清空隧道 DNS 缓存。已有流量的会话优先交给协议层恢复；空闲且具备可复用认证的会话会重新建立。已断开的 TCP 连接需要应用重连。
+
+## 状态、流量、管理和日志
+
+```bash
+och status
+och status --json
+och status --watch --interval 2s
+och status --watch --json --count 5
+och logs --tail 30
+och logs --follow
+och logs --path
+och profile list --json
+och profile show campus
+och profile add lab --server https://vpn.example.edu
+och service status --json
+```
+
+终端默认展示表格，普通管道保留兼容的 JSON。用 `--text` 强制表格。监控模式每秒刷新，`--json` 每行输出一个快照。TCP、UDP 和 ECHO 是当前打开的连接、流或探测数。发送和接收字节是本次后台运行期间按 VPN 配置累计的应用数据，跨重新连接保留，不含直连、隧道封装或底层重传。速率根据相邻快照计算。
+
+`och logs` 读取当前配置的私有事件文件，只记录时间、配置名、状态与固定错误类别。每份最多约 1 MiB，保留三份归档。后台启动输出另存于运行目录中的 `service.log`，启动时检查大小。配置文件和身份凭据不会出现在状态或事件日志中。
+
+`profile add NAME` 使用完整 setup 向导和相同选项。使用完整向导修改已有配置前，先停止对应后台。需要移除配置时，如希望删除原生认证，先运行 `och logout --via lab`。再运行 `och service stop`、`och profile remove lab --yes`、`och service start`。移除只删除该 profile 和绑定它的监听定义，不修改认证、浏览器和 SSH 文件。仍被分流、SSH 或转发规则引用时会拒绝修改。
+
+Windows、macOS、Linux 共用 `och service start|stop|restart|status|install|uninstall`。未注册自启动时也可按需启动。Unix 注销受管服务时会一并停用服务；Windows 移除登录任务后，运行中的后台可用 `service stop` 单独停止。
+
 ## 2. 首次配置向导
+
+### 快捷配置
+
+```bash
+och setup vpn.ecnu.edu.cn
+och config show ecnu
+```
+
+输入主机名或完整 HTTPS 地址。OCH 会自动发现认证方式，只有一个支持的方式时直接选用。多个方式时会要求选择。登录、证书核对等必要步骤仍需按提示完成。首次成功后启动后台并检查恢复结果。默认不会在快捷模式中修改个人 SSH 配置或注册登录自启动。
+
+配置名通常取注册域名中的组织名，如 `vpn.ecnu.edu.cn` 对应 `ecnu`。IP 和单标签主机回退到 `campus`。不同网关的默认名冲突时会附加数字。代理优先使用 `127.0.0.1:10808`，再尝试后续空闲端口。已有配置重复执行相同网关时，会显示已保存的信息并保留原文件。不同账号使用同一网关时请指定不同的 `--name`。
+
+```bash
+och add vpn.example.edu --name lab --listen 10809
+och config show
+och config show lab --json
+och config set lab.listen 10810
+```
+
+`add` 添加新配置，拒绝覆盖已有名称。后台运行时新增和修改端口只更新磁盘文件，现有连接及监听保持原样。用 `och status` 查看当前运行状态，方便时执行 `och service restart` 应用改动。使用自定义配置文件时，请始终带上同一个 `--config FILE`。
+
+删除前先停止后台。运行 `och remove lab` 并按提示确认，脚本中用 `och remove lab --yes`。删除会同时移除绑定的代理监听，但保留登录缓存、已确认的证书和个人 SSH 文件。需要清除登录状态时请先执行 `och logout --via lab`。如果仍有规则或转发引用该配置，删除会被拒绝。
+
+### 完整向导
 
 ```bash
 och setup
@@ -31,15 +99,17 @@ och setup --server https://vpn.example.com
 向导依次完成：
 
 1. 发现协议和公开认证方式。aTrust 可显示认证类型与登录域；只有一种支持的方式时自动选择。AnyConnect 识别基本认证表单及认证组，不承诺自动处理所有 SAML/MFA 流程。
-2. 选择配置名与回环混合代理端口。默认配置名为 `campus`。
+2. 选择配置名与回环混合代理端口。交互向导会根据网关建议名称。原有 `setup --server URL --non-interactive` 在未指定名称时仍使用 `campus`。
 3. 完成认证。密码在终端隐藏输入，CAS 在专用浏览器中完成。不会把密码写进配置或认证缓存。
 4. 对系统不信任的私有通道证书显示指纹，要求明确确认。仅在 OCH 中固定批准的证书，不修改系统信任。认证状态先保存，因此拒绝证书或后续连接失败不必重新做一次 CAS。
 5. 保存 YAML，启动服务，并检查新后台进程是否成功恢复认证状态。仅监听就绪不会被报告为 VPN 已就绪。
-6. 可选择注册 macOS launchd/Linux systemd 用户服务，并添加 SSH 别名。SSH 写入使用独立文件，保留原配置；已存在的别名不会被覆盖。
+6. 可选择注册 Windows 登录任务、macOS launchd 或 Linux systemd 用户服务，并添加 SSH 别名。SSH 写入使用独立文件，保留原配置；已存在的别名不会被覆盖。
 
-默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专用浏览器状态默认位于用户私有的 `~/.config/och/auth/` 与 `~/.config/och/browser/`，即使 `--config` 指向源码仓库，也不会把默认认证缓存写进仓库。
+Windows 默认目录为 `%LOCALAPPDATA%\och`，对应的文件是 `config.yaml`。登录任务可用 `och service install`、`och service status` 和 `och service uninstall` 管理。使用 `och service start` 或 `och service restart` 在后台启动或重启。
 
-服务已运行时，向导拒绝修改它的配置，避免中断现有连接。确实要修改时，先停止对应服务，再运行向导；替换已有配置需要确认。若用户服务定义已存在，向导不会覆盖它，可在保存后通过原来的服务管理器重启。
+macOS 和 Linux 默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专用浏览器状态默认位于用户私有的 `~/.config/och/auth/` 与 `~/.config/och/browser/`，即使 `--config` 指向源码仓库，也不会把默认认证缓存写进仓库。
+
+服务已运行时，完整向导拒绝替换现有配置。确实要修改时，先停止对应服务，再运行向导；替换已有配置需要确认。若用户服务定义已存在，向导不会覆盖它，可在保存后通过原来的服务管理器重启。
 
 保存带 YAML 合并键、锚点或别名的配置时，向导会展开别名，保留有效配置和标量文本，避免修改共享锚点时影响其他 VPN。递归别名、过深或展开规模过大的配置会被拒绝，原文件保持不变。新增配置的默认代理端口会避开已保存的监听，即使后台尚未启动。
 
@@ -73,9 +143,9 @@ och logout --via campus
 
 ### 认证状态如何保存
 
-缓存保存会话 cookie、设备标识等可复用认证数据，不保存账号密码或一次性 CAS 回调链接。文件权限为 `0600`，父目录为当前用户私有的 `0700`，并绑定网关、协议、认证域、账号/认证组配置。采用独占锁与原子写入，避免多个进程或旧刷新任务覆盖状态。
+缓存保存会话 cookie、设备标识等可复用认证数据，不保存账号密码或一次性 CAS 回调链接。Windows 使用当前用户的 DPAPI 和私有 ACL。Unix 文件权限为 `0600`，父目录为当前用户私有的 `0700`。缓存绑定网关、协议、认证域、账号/认证组配置。采用独占锁与原子写入，避免多个进程或旧刷新任务覆盖状态。
 
-这是文件权限保护，不是加密保险箱。不要共享或提交认证缓存。损坏、归属不匹配或权限过宽的缓存会被拒绝；临时网络失败不会直接删除有效状态。
+不要共享或提交认证缓存。损坏、归属不匹配或权限过宽的缓存会被拒绝；临时网络失败不会直接删除有效状态。
 
 ### 手动配置与脚本化使用
 
@@ -229,6 +299,10 @@ och stop
 | `failed` | 初始化或会话失败，后续请求在冷却期结束后可重新初始化。 |
 
 `stop` 关闭本服务的监听、连接和 VPN 会话。前台运行时也可按 Ctrl-C。关闭服务会中断所有共享连接，不能恢复已经断开的 SSH 会话。
+
+### Windows 登录任务
+
+用 `och service install` 注册当前用户的登录任务，并在本次会话启动后台。使用 `och service status` 查看注册和运行状态。移动程序前先 `och service uninstall`，再 `och stop`。详细操作见 [Windows 指南](windows.md)。
 
 ### 已由 macOS launchd 托管
 

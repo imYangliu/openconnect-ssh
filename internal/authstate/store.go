@@ -9,11 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 )
 
 const maxSize = 2 << 20
+
+var errDecrypt = errors.New("cannot decrypt authentication state for this account; use logout to clear it")
 
 type Binding struct {
 	Gateway     string `json:"gateway"`
@@ -42,51 +45,32 @@ func Open(path string, binding Binding) (*Store, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("auth_state_file must be absolute")
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, errors.New("cannot create private authentication state directory")
+	if err := privatefs.EnsureDir(filepath.Dir(path)); err != nil {
+		return nil, errors.New("cannot use private authentication directory; check ownership and permissions")
 	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || !ownedMode(info, 0700) {
-		return nil, errors.New("authentication state directory must be owned, private (0700), and not a symlink")
-	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
-	if err != nil {
-		return nil, errors.New("cannot open authentication state lock")
-	}
-	info, err = lock.Stat()
-	if err != nil || !info.Mode().IsRegular() || !ownedMode(info, 0600) {
-		lock.Close()
-		return nil, errors.New("authentication state lock must be a private regular file")
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
+	lock, err := privatefs.Lock(path + ".lock")
+	if errors.Is(err, privatefs.ErrBusy) {
 		return nil, errors.New("authentication state is in use by another session")
+	}
+	if err != nil {
+		return nil, errors.New("cannot open private authentication state lock")
 	}
 	return &Store{path: path, binding: binding, lock: lock}, nil
 }
-func ownedMode(info os.FileInfo, mode os.FileMode) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Getuid() && info.Mode().Perm() == mode
-}
 func (s *Store) read() ([]byte, error) {
-	f, err := os.OpenFile(s.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := privatefs.Read(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, errors.New("cannot read authentication state")
+		return nil, errors.New("cannot read private authentication state")
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || !ownedMode(info, 0600) {
-		return nil, errors.New("authentication state must be an owned private regular file (0600)")
-	}
-	b, err := io.ReadAll(io.LimitReader(f, maxSize+1))
-	if err != nil || len(b) > maxSize {
+	b, err := io.ReadAll(io.LimitReader(f, maxStoredSize+1))
+	if err != nil || len(b) > maxStoredSize {
 		return nil, errors.New("authentication state is unreadable or too large")
 	}
-	return b, nil
+	return unprotect(b)
 }
 func (s *Store) Load() ([]byte, error) {
 	s.mu.Lock()
@@ -98,6 +82,7 @@ func (s *Store) Load() ([]byte, error) {
 	if err != nil || b == nil {
 		return nil, err
 	}
+	defer clear(b)
 	e, err := decodeEnvelope(b, s.binding)
 	if err != nil {
 		return nil, err
@@ -134,6 +119,7 @@ func (s *Store) Save(data []byte) error {
 	if old, err := s.read(); err != nil {
 		return err
 	} else if old != nil {
+		defer clear(old)
 		if _, err := decodeEnvelope(old, s.binding); err != nil {
 			return err
 		}
@@ -142,12 +128,20 @@ func (s *Store) Save(data []byte) error {
 	if err != nil {
 		return errors.New("cannot encode authentication state")
 	}
-	f, err := os.CreateTemp(filepath.Dir(s.path), ".och-auth-")
+	defer clear(b)
+	if len(b) > maxSize {
+		return errors.New("authentication state is too large")
+	}
+	sealed, err := protect(b)
+	if err != nil {
+		return err
+	}
+	f, err := privatefs.Temp(filepath.Dir(s.path), ".och-auth-")
 	if err != nil {
 		return errors.New("cannot write authentication state")
 	}
 	defer os.Remove(f.Name())
-	if _, err = f.Write(b); err == nil {
+	if _, err = f.Write(sealed); err == nil {
 		err = f.Sync()
 	}
 	closeErr := f.Close()
@@ -157,16 +151,8 @@ func (s *Store) Save(data []byte) error {
 	if err != nil {
 		return errors.New("cannot persist authentication state")
 	}
-	if err = os.Rename(f.Name(), s.path); err != nil {
-		return errors.New("cannot replace authentication state")
-	}
-	dir, err := os.Open(filepath.Dir(s.path))
-	if err != nil {
-		return errors.New("cannot sync authentication state directory")
-	}
-	defer dir.Close()
-	if err = dir.Sync(); err != nil {
-		return errors.New("cannot sync authentication state directory")
+	if err = privatefs.Replace(f.Name(), s.path); err != nil {
+		return errors.New("cannot replace or sync authentication state")
 	}
 	return nil
 }
@@ -176,9 +162,10 @@ func (s *Store) Clear() error {
 	if s.closed {
 		return errors.New("authentication state store is closed")
 	}
-	if old, err := s.read(); err != nil {
+	if old, err := s.read(); err != nil && !errors.Is(err, errDecrypt) {
 		return err
 	} else if old != nil {
+		defer clear(old)
 		var e envelope
 		if json.Unmarshal(old, &e) == nil && e.Version == 1 && e.Binding != s.binding {
 			return errors.New("authentication state belongs to a different gateway or identity")
@@ -186,12 +173,7 @@ func (s *Store) Clear() error {
 	}
 	err := os.Remove(s.path)
 	if err == nil {
-		dir, e := os.Open(filepath.Dir(s.path))
-		if e != nil {
-			return errors.New("cannot sync cleared authentication state")
-		}
-		defer dir.Close()
-		return dir.Sync()
+		return privatefs.SyncDir(filepath.Dir(s.path))
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -205,7 +187,7 @@ func (s *Store) Close() error {
 		return nil
 	}
 	s.closed = true
-	syscall.Flock(int(s.lock.Fd()), syscall.LOCK_UN)
+
 	return s.lock.Close()
 }
 func Clear(path string, binding Binding) error {

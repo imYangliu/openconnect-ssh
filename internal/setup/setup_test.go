@@ -13,12 +13,14 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/discovery"
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
 func workspace(t *testing.T) string {
 	t.Helper()
-	p, e := os.MkdirTemp("/tmp", "och-setup-")
+	p, e := os.MkdirTemp(testutil.TempRoot(), "och-setup-")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -29,7 +31,7 @@ func discovered(context.Context, string, string) (discovery.Result, error) {
 	return discovery.Result{Server: "https://vpn.example.com", Protocol: "atrust", Detected: true, Methods: []discovery.Method{{Type: "auth/cas", Domain: "campus", Name: "SSO", Supported: true}, {Type: "auth/qrcode", Name: "QR"}}}, nil
 }
 func fixtureRunner(home string, output *bytes.Buffer) *Runner {
-	return &Runner{Home: home, Executable: "/opt/och", Input: strings.NewReader(""), Output: output, Discover: discovered}
+	return &Runner{Home: home, Executable: filepath.Join(home, "opt/och"), Input: strings.NewReader(""), Output: output, Discover: discovered}
 }
 func TestSetupPreservesExistingConfigAndKeepsStateOutsideRepository(t *testing.T) {
 	home := workspace(t)
@@ -50,7 +52,7 @@ listeners: null
 	var output bytes.Buffer
 	r := fixtureRunner(home, &output)
 	r.Bootstrap = func(_ context.Context, p config.Profile, o vpn.BootstrapOptions) (config.Profile, error) {
-		if !strings.HasPrefix(p.AuthStateFile, filepath.Join(home, ".config", "och", "auth")) {
+		if !strings.HasPrefix(p.AuthStateFile, filepath.Join(config.UserDir(home), "auth")) {
 			t.Fatal("state would be written into checkout", p.AuthStateFile)
 		}
 		return p, nil
@@ -67,15 +69,16 @@ listeners: null
 	if !bytes.Contains(b, []byte("# preserved comment")) {
 		t.Fatal("lost comment")
 	}
-	info, _ := os.Stat(path)
-	if info.Mode().Perm() != 0600 {
-		t.Fatal(info.Mode())
+	f, err := privatefs.Read(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	f.Close()
 }
 
 func TestSetupWritesManagedPathsAndOmitsDefaultSocket(t *testing.T) {
 	home := workspace(t)
-	t.Setenv("HOME", home)
+	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
 	var output bytes.Buffer
 	r := fixtureRunner(home, &output)
@@ -254,15 +257,15 @@ func TestSSHConfigPreservesExistingAndDoesNotOverwriteAlias(t *testing.T) {
 	os.Mkdir(dir, 0700)
 	old := []byte("Host personal\n  HostName personal.invalid\n")
 	os.WriteFile(filepath.Join(dir, "config"), old, 0600)
-	err := WriteSSH(home, "/path with spaces/och", "/path/config.yaml", "campus", "campus-server", "server.internal.example", "student", "22")
+	err := WriteSSH(home, filepath.Join(home, "path with spaces/och"), filepath.Join(home, "path/config.yaml"), "campus", "campus-server", "server.internal.example", "student", "22")
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "config"))
-	if !bytes.HasSuffix(b, old) || !bytes.HasPrefix(b, []byte("Include ~/.ssh/och.d/*.config\n")) {
+	if !bytes.HasSuffix(b, old) || !bytes.HasPrefix(b, []byte(sshInclude(home)+"\n")) {
 		t.Fatal(string(b))
 	}
-	if err = WriteSSH(home, "/path/och", "/path/config.yaml", "campus", "personal", "other.example", "student", "22"); err == nil {
+	if err = WriteSSH(home, filepath.Join(home, "path/och"), filepath.Join(home, "path/config.yaml"), "campus", "personal", "other.example", "student", "22"); err == nil {
 		t.Fatal("overwrote existing alias")
 	}
 }

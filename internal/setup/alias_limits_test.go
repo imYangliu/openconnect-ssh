@@ -14,6 +14,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/discovery"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 )
 
 func TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite(t *testing.T) {
@@ -33,7 +34,7 @@ func TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite(t *testing.T) {
 	}
 	debug.SetMaxStack(1 << 20)
 	home := workspace(t)
-	t.Setenv("HOME", home)
+	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
 	data := []byte("socket: " + filepath.Join(home, "run", "och.sock") + "\nprofiles:\n  real:\n    protocol: anyconnect\n    server: https://real.invalid\n<<:\n  profiles: &unused\n    self: *unused\n")
 	if err := os.WriteFile(path, data, 0600); err != nil {
@@ -78,7 +79,7 @@ func TestSetupBoundsShadowedAcyclicAliases(t *testing.T) {
 	}
 	debug.SetMaxStack(1 << 20)
 	home := workspace(t)
-	t.Setenv("HOME", home)
+	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
 	var hidden strings.Builder
 	if mode == "scalar-size" {

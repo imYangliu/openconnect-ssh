@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -13,7 +14,9 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
@@ -137,16 +140,17 @@ func TestDiagnoseDNSFailureDoesNotInitializeVPN(t *testing.T) {
 func TestDiagnoseRejectsOldOrEmptyProtocol(t *testing.T) {
 	for _, body := range []string{"{\"error\":\"unknown action\"}\n", "{\"diagnostic\":{}}\n"} {
 		t.Run(body, func(t *testing.T) {
-			dir := t.TempDir()
-			path := filepath.Join(dir, "d.sock")
-			if len(path) > 100 {
-				dir = "/tmp"
-				path = filepath.Join(dir, "och-doctor-old-"+time.Now().Format("150405.000000")+".sock")
-			}
-			listener, err := net.Listen("unix", path)
+			dir, err := os.MkdirTemp(testutil.TempRoot(), "och-doc-")
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer os.RemoveAll(dir)
+			path := filepath.Join(dir, "d.sock")
+			listener, release, err := ipc.Listen(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
 			defer listener.Close()
 			done := make(chan struct{})
 			go func() {

@@ -16,238 +16,368 @@ type Session interface {
 	Close() error
 }
 type Factory func(context.Context, config.Profile) (Session, error)
+
+var (
+	ErrDisconnected = errors.New("VPN is paused; run och connect to resume")
+	ErrOffline      = errors.New("network is offline; OCH will retry when it returns")
+	errStopping     = errors.New("session service is stopping")
+	errSuperseded   = errors.New("VPN operation superseded by a newer command")
+)
+
+// An entry is a generation. A replacement always waits for its predecessor to
+// release its store and transport. No backend operations run under Manager.mu.
 type sessionEntry struct {
-	ready   chan struct{}
-	session Session
-	err     error
-	retryAt time.Time
+	ready          chan struct{}
+	cancel         context.CancelFunc
+	session        *trackedSession
+	err            error
+	state, reason  string
+	since, retryAt time.Time
+	attempt        int
 }
+
 type Manager struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	profiles map[string]config.Profile
-	factory  Factory
-	mu       sync.Mutex
-	entries  map[string]*sessionEntry
-	closed   bool
+	ctx             context.Context
+	cancel          context.CancelFunc
+	profiles        map[string]config.Profile
+	factory         Factory
+	traffic         map[string]*counters
+	events          chan<- Event
+	mu              sync.Mutex
+	entries         map[string]*sessionEntry
+	closed, offline bool
+	policy          recoveryPolicy
 }
 
 func NewManager(ctx context.Context, profiles map[string]config.Profile, factory Factory) *Manager {
+	return newManager(ctx, profiles, factory, defaultRecovery)
+}
+func newManager(ctx context.Context, profiles map[string]config.Profile, factory Factory, policy recoveryPolicy) *Manager {
 	ctx, cancel := context.WithCancel(ctx)
-	return &Manager{ctx: ctx, cancel: cancel, profiles: profiles, factory: factory, entries: make(map[string]*sessionEntry)}
+	metrics := make(map[string]*counters, len(profiles))
+	for name := range profiles {
+		metrics[name] = &counters{}
+	}
+	return &Manager{traffic: metrics, ctx: ctx, cancel: cancel, profiles: profiles, factory: factory, entries: make(map[string]*sessionEntry), policy: policy}
 }
 func (m *Manager) Dial(ctx context.Context, via, address string) (net.Conn, error) {
 	return m.DialNetwork(ctx, via, "tcp", address)
 }
-
-// DialNetwork selects a VPN network; direct connections are limited to TCP.
 func (m *Manager) DialNetwork(ctx context.Context, via, network, address string) (net.Conn, error) {
 	switch network {
 	case "tcp", "udp", "ping", "ping4", "ping6":
 	default:
 		return nil, errors.New("unsupported VPN network")
 	}
-	if via == "direct" && network == "tcp" {
+	if via == "direct" {
+		if network != "tcp" {
+			return nil, errors.New("UDP and ping require a named VPN profile")
+		}
 		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	}
-	if via == "direct" {
-		return nil, errors.New("UDP and ping require a named VPN profile")
-	}
-	entry, err := m.getEntry(ctx, via)
+	e, err := m.getEntry(ctx, via)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := entry.session.DialContext(ctx, network, address)
+	conn, err := e.session.DialContext(ctx, network, address)
 	if err != nil {
-		if health, ok := entry.session.(interface{ Err() error }); ok {
-			if terminal := health.Err(); terminal != nil {
-				m.invalidate(via, entry, terminal)
-			}
+		// Target refusal and DNS failures must never invalidate a healthy VPN.
+		if terminal := e.session.Err(); terminal != nil {
+			m.invalidate(via, e, terminal)
+		} else if authenticationLost(err) {
+			m.invalidate(via, e, ErrLoginRequired)
 		}
 	}
 	return conn, err
 }
 
-// SessionDone binds a proxy association to the current shared VPN lifetime.
 func (m *Manager) SessionDone(ctx context.Context, via string) (<-chan struct{}, error) {
-	entry, err := m.getEntry(ctx, via)
+	e, err := m.getEntry(ctx, via)
 	if err != nil {
 		return nil, err
 	}
-	return entry.session.(*trackedSession).done, nil
+	return e.session.done, nil
 }
-func (m *Manager) getEntry(ctx context.Context, via string) (*sessionEntry, error) {
-	profile, ok := m.profiles[via]
-	if !ok {
-		return nil, fmt.Errorf("unknown VPN profile %q", via)
+
+func (m *Manager) valid(name string) error {
+	if _, ok := m.profiles[name]; !ok || name == "direct" {
+		return fmt.Errorf("unknown VPN profile %q", name)
+	}
+	return nil
+}
+
+func (e *sessionEntry) complete() bool {
+	select {
+	case <-e.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// retire may run concurrently with a caller that has just acquired the old
+// session. trackedSession serializes Close against any outstanding dials.
+func retire(e *sessionEntry) {
+	if e == nil {
+		return
+	}
+	if e.cancel != nil {
+		e.cancel()
+	}
+	<-e.ready
+	if e.session != nil {
+		e.session.Close()
+	}
+}
+
+func (m *Manager) beginLocked(base context.Context, name string, prev *sessionEntry, attempt int) *sessionEntry {
+	ctx, cancel := context.WithCancel(base)
+	e := &sessionEntry{ready: make(chan struct{}), cancel: cancel, state: "connecting", since: time.Now(), attempt: attempt}
+	if attempt > 0 {
+		e.state = "reconnecting"
+	}
+	m.entries[name] = e
+	m.emitLocked(name, e)
+	go func() {
+		retire(prev)
+		m.initialize(ctx, name, e)
+	}()
+	return e
+}
+
+func (m *Manager) initialize(ctx context.Context, name string, e *sessionEntry) {
+	var s Session
+	err := ctx.Err()
+	attempt, interactive := ctx.Value(casLoginKey{}).(*casLoginAttempt)
+	stopAttempt := func() bool { return true }
+	if interactive && attempt.abort != nil {
+		stopAttempt = context.AfterFunc(ctx, attempt.abort)
+	}
+	if err == nil {
+		s, err = m.factory(ctx, m.profiles[name])
+	}
+	stopAttempt()
+	if interactive && attempt.ctx.Err() != nil {
+		err = attempt.ctx.Err()
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err == nil && s == nil {
+		err = errors.New("VPN backend returned no session")
+	}
+	if err != nil && s != nil {
+		s.Close()
+		s = nil
+	}
+	if interactive && err != nil {
+		code, status := LoginFailureDetails(err)
+		err = LoginFailure(code, status)
+	}
+	m.mu.Lock()
+	if m.entries[name] != e || m.closed || ctx.Err() != nil {
+		m.mu.Unlock()
+		if s != nil {
+			s.Close()
+		}
+		e.cancel()
+		e.err = errSuperseded
+		if interactive {
+			e.err = context.Canceled
+		}
+		close(e.ready)
+		return
+	}
+	e.since = time.Now()
+	if err != nil {
+		m.failureLocked(name, e, err, false, !interactive)
+	} else {
+		e.session = newTrackedSession(ctx, s, m.traffic[name])
+		e.state = "ready"
+		e.attempt = 0
+	}
+	close(e.ready)
+	m.emitLocked(name, e)
+	m.mu.Unlock()
+	if err != nil {
+		e.cancel()
+		return
+	}
+	go m.watch(ctx, name, e)
+}
+
+func (m *Manager) wait(ctx context.Context, name string, e *sessionEntry) (*sessionEntry, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-m.ctx.Done():
+		return nil, errStopping
+	case <-e.ready:
+	}
+	if e.err != nil {
+		return nil, fmt.Errorf("VPN %s: %w", name, e.err)
+	}
+	if e.session == nil {
+		return nil, errSuperseded
+	}
+	if err := e.session.Err(); err != nil {
+		m.invalidate(name, e, err)
+		return nil, fmt.Errorf("VPN %s unavailable: %w", name, err)
+	}
+	return e, nil
+}
+func (m *Manager) getEntry(ctx context.Context, name string) (*sessionEntry, error) {
+	entry, err := m.acquire(ctx, name, "demand")
+	if err == nil || ctx.Err() != nil {
+		return entry, err
+	}
+	// Bridge only the first, brief transport outage. Never retry a target
+	// operation here: no application bytes or dial attempts have been issued.
+	m.mu.Lock()
+	next := m.entries[name]
+	if m.closed || m.offline || next == nil || next.state != "reconnecting" || next.attempt != 0 || next.retryAt.IsZero() {
+		m.mu.Unlock()
+		return nil, err
+	}
+	delay := time.Until(next.retryAt)
+	m.mu.Unlock()
+	if end, ok := ctx.Deadline(); ok && time.Until(end) <= delay {
+		return nil, err
+	}
+	timer := time.NewTimer(max(0, delay))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-m.ctx.Done():
+		return nil, errStopping
+	case <-timer.C:
+		return m.acquire(ctx, name, "demand")
+	}
+}
+
+func (m *Manager) acquire(ctx context.Context, name, action string) (*sessionEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := m.valid(name); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	if m.closed || m.ctx.Err() != nil {
+		m.mu.Unlock()
+		return nil, errStopping
+	}
+	e := m.entries[name]
+	if m.offline {
+		if action != "demand" || e == nil {
+			if e == nil || e.complete() && e.session == nil {
+				e = m.offlineLocked(name)
+			}
+		}
+		m.mu.Unlock()
+		if e != nil && e.complete() && (errors.Is(e.err, ErrDisconnected) || errors.Is(e.err, ErrLoginRequired)) {
+			return nil, e.err
+		}
+		return nil, ErrOffline
+	}
+	switch {
+	case e == nil:
+		e = m.beginLocked(m.ctx, name, nil, 0)
+	case !e.complete():
+		// Concurrent callers share the same initialization or wait for logout.
+	case action == "reconnect" || action == "connect" && e.err != nil:
+		e = m.beginLocked(m.ctx, name, e, 0)
+	case e.err != nil && !e.retryAt.IsZero() && !time.Now().Before(e.retryAt):
+		e = m.beginLocked(m.ctx, name, e, e.attempt+1)
+	}
+	m.mu.Unlock()
+	return m.wait(ctx, name, e)
+}
+
+func (m *Manager) Ensure(ctx context.Context, name string) error {
+	_, err := m.getEntry(ctx, name)
+	return err
+}
+func (m *Manager) Connect(ctx context.Context, name string) error {
+	_, err := m.acquire(ctx, name, "connect")
+	return err
+}
+func (m *Manager) Reconnect(ctx context.Context, name string) error {
+	_, err := m.acquire(ctx, name, "reconnect")
+	return err
+}
+func (m *Manager) Disconnect(ctx context.Context, name string) error {
+	return m.stopProfile(ctx, name, false)
+}
+func (m *Manager) Logout(ctx context.Context, name string) error {
+	return m.stopProfile(ctx, name, true)
+}
+
+func (m *Manager) stopProfile(ctx context.Context, name string, forget bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := m.valid(name); err != nil {
+		return err
 	}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return nil, errors.New("session service is stopping")
+		return errStopping
 	}
-	entry := m.entries[via]
-	if entry != nil {
-		select {
-		case <-entry.ready:
-			if entry.err != nil && time.Now().After(entry.retryAt) {
-				entry = nil
-			}
-		default:
-		}
+	old := m.entries[name]
+	if old != nil && old.state == "disconnecting" {
+		m.mu.Unlock()
+		return errors.New("VPN is already disconnecting")
 	}
-	if entry == nil {
-		entry = &sessionEntry{ready: make(chan struct{})}
-		m.entries[via] = entry
-		go m.initialize(m.ctx, profile, entry)
-	}
+	barrier := &sessionEntry{ready: make(chan struct{}), state: "disconnecting", since: time.Now()}
+	m.entries[name] = barrier
 	m.mu.Unlock()
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-entry.ready:
-	}
-	if entry.err != nil {
-		return nil, fmt.Errorf("VPN %s: %w", via, entry.err)
-	}
-	if health, ok := entry.session.(interface{ Err() error }); ok {
-		if err := health.Err(); err != nil {
-			m.invalidate(via, entry, err)
-			return nil, fmt.Errorf("VPN %s unavailable: %w", via, err)
-		}
-	}
-	return entry, nil
-}
-func (m *Manager) Ensure(ctx context.Context, via string) error {
-	_, err := m.getEntry(ctx, via)
-	return err
-}
-func (m *Manager) Logout(ctx context.Context, via string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	p, ok := m.profiles[via]
-	if !ok {
-		return errors.New("unknown VPN profile")
+	retire(old)
+	var err error
+	if forget {
+		err = ClearAuthentication(m.profiles[name])
 	}
 	m.mu.Lock()
-	old := m.entries[via]
-	if old != nil {
-		select {
-		case <-old.ready:
-		default:
-			m.mu.Unlock()
-			return errors.New("VPN is connecting; cancel login before logout")
+	barrier.since = time.Now()
+	barrier.state, barrier.err = "disconnected", ErrDisconnected
+	if forget {
+		barrier.state, barrier.err = "logged_out", ErrLoginRequired
+		if err != nil {
+			barrier.err = err
+			barrier.reason = "state_clear_failed"
 		}
 	}
-	blocked := &sessionEntry{ready: make(chan struct{})}
-	m.entries[via] = blocked
-	m.mu.Unlock()
-	if old != nil && old.session != nil {
-		old.session.Close()
-	}
-	err := ClearAuthentication(p)
-	m.mu.Lock()
-	blocked.err = ErrLoginRequired
-	if err != nil {
-		blocked.err = err
-	}
-	blocked.retryAt = time.Now().Add(5 * time.Second)
-	close(blocked.ready)
+	close(barrier.ready)
+	m.emitLocked(name, barrier)
 	m.mu.Unlock()
 	return err
 }
-func (m *Manager) invalidate(name string, old *sessionEntry, err error) {
-	failed := &sessionEntry{ready: make(chan struct{}), err: err, retryAt: time.Now().Add(5 * time.Second)}
-	close(failed.ready)
-	m.mu.Lock()
-	changed := m.entries[name] == old && !m.closed
-	if changed {
-		m.entries[name] = failed
-	}
-	m.mu.Unlock()
-	if changed {
-		old.session.Close()
-	}
-}
-func (m *Manager) initialize(ctx context.Context, profile config.Profile, entry *sessionEntry) {
-	session, err := m.factory(ctx, profile)
-	if attempt, ok := ctx.Value(casLoginKey{}).(*casLoginAttempt); ok && attempt.ctx.Err() != nil {
-		if session != nil {
-			session.Close()
-			session = nil
-		}
-		err = attempt.ctx.Err()
-	}
-	if err != nil && session != nil {
-		session.Close()
-		session = nil
-	}
-	if err == nil && session == nil {
-		err = errors.New("VPN backend returned no session")
-	}
-	if _, interactive := ctx.Value(casLoginKey{}).(*casLoginAttempt); interactive && err != nil {
-		category, status := LoginFailureDetails(err)
-		err = LoginFailure(category, status)
-	}
-	m.mu.Lock()
-	if m.closed && session != nil {
-		session.Close()
-		session = nil
-		err = errors.New("session service stopped")
-	}
-	if session != nil && err == nil {
-		session = newTrackedSession(session)
-	}
-	entry.session, entry.err = session, err
-	if err != nil {
-		entry.retryAt = time.Now().Add(5 * time.Second)
-	}
-	close(entry.ready)
-	m.mu.Unlock()
-}
+
 func (m *Manager) Close() {
-	m.cancel()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return
 	}
 	m.closed = true
-	var sessions []Session
+	entries := make([]*sessionEntry, 0, len(m.entries))
 	for _, e := range m.entries {
-		select {
-		case <-e.ready:
-			if e.session != nil {
-				sessions = append(sessions, e.session)
-			}
-		default:
-		}
+		entries = append(entries, e)
 	}
 	m.mu.Unlock()
-	for _, s := range sessions {
-		s.Close()
+	m.cancel()
+	for _, e := range entries {
+		retire(e)
 	}
 }
+
 func (m *Manager) Status() map[string]string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	result := make(map[string]string, len(m.profiles))
-	for name := range m.profiles {
-		result[name] = "idle"
-		if e := m.entries[name]; e != nil {
-			select {
-			case <-e.ready:
-				result[name] = "ready"
-				if e.err != nil {
-					result[name] = "failed"
-				} else if health, ok := e.session.(interface{ Err() error }); ok && health.Err() != nil {
-					result[name] = "failed"
-				}
-			default:
-				result[name] = "connecting"
-			}
-		}
+	details := m.Snapshot()
+	out := make(map[string]string, len(details))
+	for name, p := range details {
+		out[name] = p.State
 	}
-	return result
+	return out
 }

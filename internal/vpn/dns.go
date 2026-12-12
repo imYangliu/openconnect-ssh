@@ -15,33 +15,72 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-func (s *packetSession) lookupTunnelDNS(ctx context.Context, host string) ([]netip.Addr, error) {
+type dnsResult struct {
+	ips []netip.Addr
+	err error
+}
+
+func (s *packetSession) queryFamilies(ctx context.Context, host, network string) (<-chan dnsResult, int, error) {
 	if len(s.dnsServers) == 0 {
-		return nil, errors.New("VPN assigned no DNS server")
+		return nil, 0, errors.New("VPN assigned no DNS server")
 	}
-	name, err := dnsmessage.NewName(strings.TrimSuffix(host, ".") + ".")
+	name, err := dnsmessage.NewName(strings.ToLower(strings.TrimSuffix(host, ".")) + ".")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	var addresses []netip.Addr
-	var lastError error
 	var v4, v6 bool
 	for _, local := range s.addresses {
 		if local.Unmap().Is4() {
-			v4 = true
+			v4 = network != "ping6"
 		} else {
-			v6 = true
+			v6 = network != "ping4"
 		}
 	}
+	results := make(chan dnsResult, 2)
+	n := 0
 	for _, kind := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
 		if kind == dnsmessage.TypeA && !v4 || kind == dnsmessage.TypeAAAA && !v6 {
 			continue
 		}
-		found, err := s.lookupDNSRecord(ctx, name, kind, 0)
-		if err != nil {
-			lastError = err
+		n++
+		go func() { ips, err := s.record(ctx, name, kind); results <- dnsResult{ips, err} }()
+	}
+	if n == 0 {
+		return nil, 0, ErrAddressFamily
+	}
+	return results, n, nil
+}
+
+func (s *packetSession) lookupTunnelDNS(ctx context.Context, host, network string) ([]netip.Addr, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results, n, err := s.queryFamilies(ctx, host, network)
+	if err != nil {
+		return nil, err
+	}
+	var addresses []netip.Addr
+	var grace <-chan time.Time
+	for ; n > 0; n-- {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-grace:
+			return addresses, nil
+		case r := <-results:
+			if r.err != nil {
+				err = r.err
+				continue
+			}
+			addresses = append(addresses, r.ips...)
+			// A silent family must not exhaust a short UDP / echo deadline.
+			if n > 1 && len(addresses) > 0 {
+				wait := 40 * time.Millisecond
+				if end, ok := ctx.Deadline(); ok {
+					wait = min(wait, time.Until(end)/4)
+				}
+				grace = time.After(wait)
+			}
 		}
-		addresses = append(addresses, found...)
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -49,13 +88,13 @@ func (s *packetSession) lookupTunnelDNS(ctx context.Context, host string) ([]net
 	if len(addresses) > 0 {
 		return addresses, nil
 	}
-	if lastError != nil {
-		return nil, lastError
+	if err != nil {
+		return nil, err
 	}
 	return nil, &net.DNSError{Err: "no addresses", Name: host, IsNotFound: true}
 }
 
-func (s *packetSession) lookupDNSRecord(ctx context.Context, name dnsmessage.Name, kind dnsmessage.Type, depth int) ([]netip.Addr, error) {
+func (s *packetSession) lookupDNSRecord(ctx context.Context, name dnsmessage.Name, kind dnsmessage.Type, depth int, expiry *time.Time) ([]netip.Addr, error) {
 	if depth > 8 {
 		return nil, errors.New("VPN DNS CNAME chain is too long")
 	}
@@ -90,6 +129,14 @@ func (s *packetSession) lookupDNSRecord(ctx context.Context, name dnsmessage.Nam
 			continue
 		}
 		current := name
+		received := time.Now()
+		limit := *expiry
+		include := func(ttl uint32) {
+			until := received.Add(time.Duration(ttl) * time.Second)
+			if until.Before(limit) {
+				limit = until
+			}
+		}
 		for hops := depth; ; {
 			var addresses []netip.Addr
 			var alias *dnsmessage.Name
@@ -100,23 +147,28 @@ func (s *packetSession) lookupDNSRecord(ctx context.Context, name dnsmessage.Nam
 				switch body := answer.Body.(type) {
 				case *dnsmessage.AResource:
 					if kind == dnsmessage.TypeA {
+						include(answer.Header.TTL)
 						addresses = append(addresses, netip.AddrFrom4(body.A))
 					}
 				case *dnsmessage.AAAAResource:
 					if kind == dnsmessage.TypeAAAA {
+						include(answer.Header.TTL)
 						addresses = append(addresses, netip.AddrFrom16(body.AAAA))
 					}
 				case *dnsmessage.CNAMEResource:
+					include(answer.Header.TTL)
 					copy := body.CNAME
 					alias = &copy
 				}
 			}
 			if len(addresses) > 0 {
+				*expiry = limit
 				return addresses, nil
 			}
 			if alias == nil {
 				if current != name {
-					return s.lookupDNSRecord(ctx, current, kind, hops)
+					*expiry = limit
+					return s.lookupDNSRecord(ctx, current, kind, hops, expiry)
 				}
 				break
 			}

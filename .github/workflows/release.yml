@@ -9,6 +9,13 @@ permissions:
   contents: write
 
 jobs:
+  windows-cli:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ github.ref_name }}
+    permissions:
+      contents: read
+
   linux-cli:
     name: Linux CLI
     runs-on: ubuntu-latest
@@ -63,6 +70,9 @@ jobs:
       - name: Check and build CLI
         run: make check
 
+      - name: Build and exercise the AppKit menu
+        run: bash scripts/build-macos.sh arm64
+
       - name: Package CLI
         run: |
           set -euo pipefail
@@ -70,7 +80,9 @@ jobs:
           package="och-cli-${version}-darwin-arm64"
           root="dist/${package}"
           mkdir -p "${root}/bin" "${root}/examples"
-          install -m 0755 build/bin/och "${root}/bin/och"
+          cp -R build/macos-arm64/OCH.app "$root/OCH.app"
+          cp docs/desktop.md "$root/desktop.md"
+          install -m 0755 build/macos-arm64/bin/och "${root}/bin/och"
           install -m 0644 examples/ssh_config.example "${root}/examples/ssh_config.example"
           install -m 0644 examples/config.yaml "${root}/examples/config.yaml"
           install -m 0644 LICENSE THIRD_PARTY_NOTICES.md "${root}/"
@@ -93,13 +105,14 @@ jobs:
     needs:
       - linux-cli
       - macos
+      - windows-cli
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
