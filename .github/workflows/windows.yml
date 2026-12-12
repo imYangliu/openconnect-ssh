@@ -26,10 +26,13 @@ jobs:
           go-version-file: go.mod
       - name: Build, vet, run isolated tests and package Windows x64
         env:
-          OCH_TEST_BROWSERS: '1'
           OCH_TEST_SCHEDULER: '1'
           OCH_PACKAGE_VERSION: ${{ inputs.version }}
         run: ./scripts/build-windows.ps1 -Check -Package -Version $env:OCH_PACKAGE_VERSION
+      - name: Check Edge and Chrome separately from parallel compiler jobs
+        env:
+          OCH_TEST_BROWSERS: '1'
+        run: go test -count=1 -timeout=120s -run '^TestWindowsBrowsers$' ./internal/browser
       - name: Verify bundled sources without a module proxy
         env:
           GOPROXY: 'off'

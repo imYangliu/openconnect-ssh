@@ -9,7 +9,9 @@ app="$out/OCH.app"
 mode=readonly
 if [[ -f vendor/modules.txt ]]; then mode=vendor; fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/bin"
-cp desktop/macos/Info.plist "$app/Contents/Info.plist"
+version=$(sed -nE 's/^[[:space:]]*const[[:space:]]+Version[[:space:]]*=[[:space:]]*"v([0-9]+\.[0-9]+\.[0-9]+).*".*/\1/p' internal/buildinfo/version.go)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+sed -e "s/@OCH_VERSION@/$version/g" desktop/macos/Info.plist > "$app/Contents/Info.plist"
 go run -mod="$mode" ./tools/och-icon "$app/Contents/Resources/OCH.icns"
 GOOS=darwin GOARCH="$arch" go build -mod="$mode" -trimpath -buildvcs=false -o "$out/bin/och" ./cmd/och
 cp "$out/bin/och" "$app/Contents/MacOS/och"

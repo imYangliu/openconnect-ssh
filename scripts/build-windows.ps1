@@ -4,7 +4,7 @@ param(
     [switch] $Check,
     [switch] $Package,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$')]
-    [string] $Version = 'v0.1.0-local'
+    [string] $Version
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -49,6 +49,12 @@ try {
         Invoke-OchTool go @('test', $mode, '-count=1', '-v', './tests/smoke')
     }
     if ($Package) {
+        $cliVersion = (& $env:OCH_TEST_EXE --version).Split(' ')[1]
+        if ($LASTEXITCODE -ne 0 -or !$cliVersion) { throw 'Cannot read OCH version.' }
+        if (!$Version) { $Version = "$cliVersion-local" }
+        if ($Version -ne 'ci' -and $Version -ne "$cliVersion-local" -and $Version -cne $cliVersion) {
+            throw 'Package version differs from the compiled OCH version.'
+        }
         # Archive the staged tree, including newly added files, without shipping .git or local credentials.
         Invoke-OchTool git @('diff', '--quiet', '--')
         $tree = git write-tree

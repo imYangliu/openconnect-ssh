@@ -1,4 +1,4 @@
-# OCH v0.1.0 · Windows x64
+# OCH · Windows x64
 
 ## 首次运行
 
