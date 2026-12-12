@@ -3,9 +3,11 @@ package ipc
 import (
 	"context"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -64,7 +66,15 @@ func TestPipeIdentityAndExclusiveOwner(t *testing.T) {
 	if err != nil || acl == nil || acl.AceCount != 1 {
 		t.Fatal("unexpected pipe ACL")
 	}
-	if !strings.Contains(sd.String(), ";;;"+me.String()+")") {
+	// SDDL may abbreviate a well-known SID. Check the sole allow ACE
+	// directly instead of depending on its string representation.
+	defer runtime.KeepAlive(sd)
+	var ace *windows.ACCESS_ALLOWED_ACE
+	if err := windows.GetAce(acl, 0, &ace); err != nil {
+		t.Fatal(err)
+	}
+	if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE ||
+		!(*windows.SID)(unsafe.Pointer(&ace.SidStart)).Equals(me) {
 		t.Fatal("pipe is not restricted to the current user")
 	}
 }

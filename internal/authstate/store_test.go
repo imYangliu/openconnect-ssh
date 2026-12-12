@@ -77,14 +77,25 @@ func TestStateRejectsUnsafeFilesAndCorruption(t *testing.T) {
 			defer s.Close()
 			switch kind {
 			case "mode":
-				os.WriteFile(path, []byte("{}"), 0600)
+				if e = s.Save([]byte("{}")); e != nil {
+					t.Fatal(e)
+				}
 				testutil.Public(t, path)
 			case "symlink":
 				target := filepath.Join(filepath.Dir(path), "target")
-				os.WriteFile(target, []byte(`{}`), 0600)
+				if e = os.WriteFile(target, []byte(`{}`), 0600); e != nil {
+					t.Fatal(e)
+				}
 				testutil.Link(t, target, path)
 			case "corrupt":
-				os.WriteFile(path, []byte(`private-fixture-not-json`), 0600)
+				// Corrupt an existing store file in place so Windows keeps its
+				// explicit owner and ACL, even under an elevated runner account.
+				if e = s.Save([]byte("{}")); e != nil {
+					t.Fatal(e)
+				}
+				if e = os.WriteFile(path, []byte(`private-fixture-not-json`), 0600); e != nil {
+					t.Fatal(e)
+				}
 			}
 			_, e = s.Load()
 			if e == nil || strings.Contains(e.Error(), "private-fixture") {
