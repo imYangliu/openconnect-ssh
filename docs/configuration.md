@@ -2,6 +2,18 @@
 
 命令通过 `--config FILE` 选择 YAML，Windows 默认 `%LOCALAPPDATA%\och\config.yaml`，macOS 和 Linux 默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
 
+## 不用手写 YAML 的方式
+
+`och setup GATEWAY` 和 `och add GATEWAY` 生成下文的标准 YAML，已有配置不需要迁移。快捷模式下用 `--name NAME` 和 `--listen PORT` 可覆盖自动选择。协议、登录域和认证参数来自网关发现，认证状态以及经用户明确核对的私有证书仍使用 `auto` 路径。
+
+| 命令 | 作用 |
+| --- | --- |
+| `och config show [NAME] [--json]` | 查看磁盘上的安全摘要，隐藏账号、认证文件路径、密码环境变量和 URL 查询参数。 |
+| `och config set NAME.listen 10808` | 更新该配置的唯一监听器。已有监听器保留回环地址，没有监听器时新建同名的 127.0.0.1 监听器。 |
+| `och config set listeners.ID.listen '[::1]:10808'` | 通过监听器名称精确修改。一个 VPN 绑定多个监听器时使用此命令。 |
+
+端口范围为 1 到 65535，只接受回环 IP。冲突、无效值或存在并发编辑时不写文件。修改不会自动重启后台。磁盘上的配置用 `och config show` 查看，实际监听端口用 `och status` 查看。修改端口后还需更新依赖原地址的代理客户端或外部转发。
+
 ## socket
 
 Windows 使用命名管道，按当前用户 SID 和规范化后的 `socket` 路径区分。路径仅作为标识并确定后台运行目录，不会创建 Unix socket 文件。建议省略此字段。

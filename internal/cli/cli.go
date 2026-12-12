@@ -32,7 +32,11 @@ const version = buildinfo.Version
 const help = `och — native VPN sessions and SSH routing
 
   och --version                              Show version and platform
-  och setup [--server URL]                   Configure, authenticate and start
+  och setup [GATEWAY]                         Quick setup or interactive wizard
+  och add GATEWAY [--name NAME] [--listen PORT]   Add another VPN
+  och config show [NAME] [--json]             Show saved settings without secrets
+  och config set NAME.listen PORT             Change the saved loopback proxy port
+  och remove NAME [--yes]                     Remove a VPN and its listeners
   och auth-info --server URL                 Discover public authentication methods
 ` + serviceHelp + `  och serve --config FILE                    Run the shared VPN service
   och connect NAME                           Activate a VPN using saved authentication
@@ -72,7 +76,7 @@ func Run(args []string) error {
 		fmt.Printf("och %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return nil
 	}
-	if args[0] == "status" || args[0] == "logs" || args[0] == "profile" {
+	if args[0] == "status" || args[0] == "logs" || args[0] == "profile" || args[0] == "config" || args[0] == "remove" {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		var err error
@@ -81,6 +85,10 @@ func Run(args []string) error {
 			err = runStatus(ctx, args[1:])
 		case "logs":
 			err = logsCommand(ctx, args[1:])
+		case "config":
+			err = configCommand(ctx, args[1:], os.Stdout)
+		case "remove":
+			err = removeCommand(ctx, args[1:])
 		case "profile":
 			err = profileCommand(ctx, args[1:])
 		}
@@ -91,6 +99,10 @@ func Run(args []string) error {
 	}
 	var action string
 	command := args[0]
+	addOnly := command == "add"
+	if addOnly {
+		command = "setup"
+	}
 	arguments := args[1:]
 	if command == "service" {
 		if len(arguments) == 0 || arguments[0] == "-h" || arguments[0] == "--help" {
@@ -99,7 +111,7 @@ func Run(args []string) error {
 		}
 		action, arguments = arguments[0], arguments[1:]
 	}
-	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	configFile := flags.String("config", config.DefaultPath(), "configuration file")
 	var via, policy, browserPath, server, protocol string
@@ -153,12 +165,16 @@ func Run(args []string) error {
 	}
 	var noRemember bool
 	if command == "setup" {
+		flags.Usage = func() {
+			fmt.Fprintf(flags.Output(), "Usage: och %s [GATEWAY] [flags]\nExample: och %s vpn.example.edu --listen 10808\n", args[0], args[0])
+			flags.PrintDefaults()
+		}
 		flags.StringVar(&setupOptions.Name, "name", "", "VPN profile name")
 		flags.StringVar(&setupOptions.AuthType, "auth-type", "", "advertised authentication type")
 		flags.StringVar(&setupOptions.LoginDomain, "login-domain", "", "advertised login domain")
 		flags.StringVar(&setupOptions.AuthGroup, "auth-group", "", "AnyConnect authentication group")
 		flags.StringVar(&setupOptions.Username, "username", "", "VPN username")
-		flags.StringVar(&setupOptions.Listen, "listen", "", "loopback mixed proxy address")
+		flags.StringVar(&setupOptions.Listen, "listen", "", "mixed proxy port or loopback IP:port")
 		flags.StringVar(&setupOptions.PasswordEnv, "password-env", "", "read an initial password from this environment variable")
 		flags.BoolVar(&setupOptions.NonInteractive, "non-interactive", false, "require all choices in flags; never approve new certificates")
 		flags.BoolVar(&setupOptions.NoStart, "no-start", false, "save configuration without starting a service")
@@ -171,7 +187,11 @@ func Run(args []string) error {
 	default:
 		return errors.New("unknown command; run och --help")
 	}
-	if err := flags.Parse(arguments); err != nil {
+	parse := flags.Parse
+	if command == "setup" {
+		parse = func(a []string) error { return parseSettings(flags, a) }
+	}
+	if err := parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
@@ -200,10 +220,12 @@ func Run(args []string) error {
 		return json.NewEncoder(os.Stdout).Encode(result)
 	}
 	if command == "setup" {
-		if flags.NArg() != 0 {
-			return errors.New("setup takes no positional arguments")
+		setupOptions.Server, setupOptions.Quick, err = setupGateway(flags, server, addOnly)
+		if err != nil {
+			return err
 		}
-		setupOptions.ConfigPath, setupOptions.Server, setupOptions.Protocol = path, server, protocol
+		setupOptions.AddOnly = addOnly
+		setupOptions.ConfigPath, setupOptions.Protocol = path, protocol
 		runner := setup.Runner{ReadSecret: readPassword, BrowserFor: func(name string, p config.Profile) vpn.CASCallback {
 			return browserHandler(name, p, browserPath, !noRemember)
 		}}

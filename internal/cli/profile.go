@@ -14,7 +14,6 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/setup"
 )
 
 func loadConfig(path string) (config.Config, error) {
@@ -114,11 +113,7 @@ func profileCommand(ctx context.Context, args []string) error {
 		if !*yes {
 			return errors.New("removal also deletes the associated listener definitions; use --yes to confirm, and logout first if you want to erase saved authentication")
 		}
-		if err := setup.RemoveProfile(ctx, *path, name); err != nil {
-			return err
-		}
-		fmt.Printf("Removed %s and associated listeners; authentication files were not changed.\n", label(name))
-		return nil
+		return removeProfile(ctx, *path, name)
 	}
 	c, err := loadConfig(*path)
 	if err != nil {

@@ -7,13 +7,16 @@
 ```powershell
 .\bin\och.exe --version
 .\bin\och.exe --help
-.\bin\och.exe setup
+.\bin\och.exe setup vpn.ecnu.edu.cn
+.\bin\och.exe config show ecnu
 ```
+
+上例为华东师范大学。使用其他网关时替换域名即可。快捷模式按域名推导名称、自动选择端口，无需编辑 YAML。添加其他 VPN 可用 `.\bin\och.exe add vpn.example.edu --name lab`。想选择 SSH 别名或自启动时，使用不带网关的完整向导 `.\bin\och.exe setup`。
 
 向导询问 VPN 网关、配置名、认证方式和代理端口。输入学校公布的 HTTPS 地址。密码在控制台隐藏输入。使用 aTrust CAS 时，OCH 会启动单独的 Edge 或 Chrome 窗口。若网关要求确认证书，先通过学校提供的信息核对指纹。登录成功后，向导会启动后台，验证新后台可以恢复登录，再提供可选的 SSH 配置。
 
 - 自动查找顺序是 Edge、Chrome 和 Chromium。可用 `--browser 'C:\路径\chrome.exe'` 显式指定。
-- 默认配置名是 `campus`。向导默认保留独立的浏览器登录目录，使用 `setup --no-remember` 可改为临时目录。单独运行 `login` 默认使用临时目录，添加 `--remember` 才复用浏览器状态。
+- 快捷模式下，`vpn.ecnu.edu.cn` 的默认配置名是 `ecnu`。向导默认保留独立的浏览器登录目录，使用 `setup --no-remember` 可改为临时目录。单独运行 `login` 默认使用临时目录，添加 `--remember` 才复用浏览器状态。
 - 自动登录任务和 SSH 配置都会在交互式向导中征求选择。只想手动启动时，在自启动问题选 `n`。使用 `setup --no-start` 可完成首次认证而不启动后台。
 - 若要只改自己的 YAML，可以从 `examples\config.yaml` 开始。示例中的地址无法直接登录。配置前台与后台必须使用同一份 `--config`。
 
@@ -23,7 +26,7 @@
 
 ## 日常使用
 
-以下示例假设使用默认路径和配置名。已有其他版本时先检查当前终端指向的程序。升级前请停止旧后台，保留配置和认证目录。
+以下示例使用默认路径和名为 `campus` 的配置。请按实际名称替换。已有其他版本时先检查当前终端指向的程序。升级前请停止旧后台，保留配置和认证目录。
 
 ```powershell
 .\bin\och.exe status --text

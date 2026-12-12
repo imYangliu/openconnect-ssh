@@ -25,6 +25,7 @@ import (
 )
 
 type Options struct {
+	Quick, AddOnly                                                                                      bool
 	ConfigPath, Server, Protocol, Name, AuthType, LoginDomain, AuthGroup, Username, Listen, PasswordEnv string
 	NonInteractive, SkipLogin, NoStart, InstallService                                                  bool
 }
@@ -89,6 +90,9 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	if o.NoStart && o.InstallService {
 		return errors.New("--no-start and --install-service cannot be combined")
 	}
+	if o.Quick && o.Server == "" {
+		return errors.New("a VPN gateway is required")
+	}
 	if err = ensureConfigParent(path); err != nil {
 		return err
 	}
@@ -114,14 +118,34 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	} else {
 		c = config.Config{Socket: filepath.Join(filepath.Dir(path), "run", "och.sock")}
 	}
-	if service.IsRunning(ctx, c) {
-		return errors.New("this configuration's service is running; stop it before setup so active connections are not interrupted")
+	running := service.IsRunning(ctx, c)
+	if running && !o.Quick {
+		if o.Server == "" && o.Name == "" && !o.NonInteractive && !o.InstallService && !o.NoStart && len(c.Profiles) > 0 {
+			fmt.Fprintln(r.Output, "OCH is already configured and running. Use och config show to view settings, or och add GATEWAY to add a VPN.")
+			return nil
+		}
+		return errors.New("this configuration's service is running; stop it before setup or use och add GATEWAY for a new profile")
 	}
 	if o.Server == "" {
 		if o.NonInteractive {
 			return errors.New("--server is required in non-interactive setup")
 		}
 		o.Server, err = r.ask("VPN gateway", "")
+		if err != nil {
+			return err
+		}
+	}
+	if o.Quick {
+		done, e := r.quickDefaults(&o, c)
+		if e != nil || done {
+			return e
+		}
+		if running && o.InstallService {
+			return errors.New("service is already running; omit --install-service")
+		}
+	}
+	if o.Listen != "" {
+		o.Listen, err = normalizeListener(o.Listen, "")
 		if err != nil {
 			return err
 		}
@@ -143,7 +167,7 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 		if o.NonInteractive {
 			o.Name = "campus"
 		} else {
-			o.Name, err = r.ask("VPN profile name", "campus")
+			o.Name, err = r.ask("VPN profile name", freeName(c, suggestedName(result.Server)))
 			if err != nil {
 				return err
 			}
@@ -154,6 +178,9 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	}
 	previous, overwrite := c.Profiles[o.Name]
 	if overwrite {
+		if o.AddOnly {
+			return fmt.Errorf("profile %q already exists; choose another name", o.Name)
+		}
 		if o.NonInteractive {
 			return errors.New("profile already exists; interactive confirmation is required to replace it")
 		}
@@ -164,6 +191,9 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 		if !confirmed {
 			return errors.New("setup canceled; existing configuration unchanged")
 		}
+	}
+	if l, exists := c.Listeners[o.Name]; exists && l.Via != o.Name {
+		return errors.New("listener name already belongs to another profile")
 	}
 	p := config.Profile{Protocol: result.Protocol, Server: result.Server, Username: o.Username}
 	if overwrite && previous.Server == p.Server && previous.Protocol == p.Protocol {
@@ -179,7 +209,7 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 			return e
 		}
 		p.AuthType, p.LoginDomain = method.Type, method.Domain
-	} else if len(result.Groups) > 0 && !o.NonInteractive {
+	} else if len(result.Groups) > 0 && !o.NonInteractive && o.AuthGroup == "" {
 		for i, g := range result.Groups {
 			fmt.Fprintf(r.Output, "  %d. %s\n", i+1, g)
 		}
@@ -218,26 +248,41 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	p.AuthStateFile = managedStatePath
 	if o.Listen == "" {
 		if old, ok := c.Listeners[o.Name]; ok {
-			if old.Via != o.Name {
-				return errors.New("listener name already belongs to another profile")
-			}
 			o.Listen = old.Listen
 		} else {
 			var reserved []string
 			for _, listener := range c.Listeners {
 				reserved = append(reserved, listener.Listen)
 			}
-			o.Listen = availableListener(reserved...)
+			if o.Quick {
+				o.Listen = availableListenerFrom(10808, reserved...)
+			} else {
+				o.Listen = availableListener(reserved...)
+			}
 		}
-		if !o.NonInteractive {
+		if !o.NonInteractive && !o.Quick {
 			o.Listen, err = r.ask("Mixed SOCKS5/HTTP listener", o.Listen)
 			if err != nil {
 				return err
 			}
 		}
 	}
-	if err = validateListener(o.Listen); err != nil {
+	o.Listen, err = normalizeListener(o.Listen, c.Listeners[o.Name].Listen)
+	if err != nil {
 		return err
+	}
+	if err = listenerAvailable(c, o.Name, o.Listen); err != nil {
+		return err
+	}
+	if o.Quick {
+		fmt.Fprintf(r.Output, "Profile: %s\nMixed proxy: %s\n", o.Name, o.Listen)
+		if !o.SkipLogin {
+			probe, err := net.Listen("tcp", o.Listen)
+			if err != nil {
+				return errors.New("mixed proxy port is unavailable; choose another with --listen PORT")
+			}
+			probe.Close()
+		}
 	}
 	if c.Profiles == nil {
 		c.Profiles = map[string]config.Profile{}
@@ -301,8 +346,12 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 		fmt.Fprintln(r.Output, "Draft only: authentication was skipped; no service was started.")
 		return nil
 	}
+	if running {
+		fmt.Fprintln(r.Output, "Profile saved. Existing connections are unchanged. Restart with och service restart to load the new profile.")
+		return nil
+	}
 	install := o.InstallService
-	if !o.NoStart && !o.NonInteractive && !install {
+	if !o.NoStart && !o.NonInteractive && !o.Quick && !install {
 		install, err = r.confirm("Start automatically when you log in?", true)
 		if err != nil {
 			return err
@@ -329,8 +378,10 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	} else {
 		fmt.Fprintln(r.Output, "Authentication saved. Start the service with och serve --config <file>.")
 	}
-	fmt.Fprintf(r.Output, "Mixed proxy: %s (fixed VPN %s)\n", o.Listen, o.Name)
-	if !o.NonInteractive {
+	if !o.Quick {
+		fmt.Fprintf(r.Output, "Mixed proxy: %s (fixed VPN %s)\n", o.Listen, o.Name)
+	}
+	if !o.NonInteractive && !o.Quick {
 		write, e := r.confirm("Configure an SSH alias now?", false)
 		if e != nil {
 			return e
@@ -369,14 +420,10 @@ func (r *Runner) confirm(label string, yes bool) (bool, error) {
 }
 func (r *Runner) chooseMethod(methods []discovery.Method, o Options) (discovery.Method, error) {
 	var supported []discovery.Method
-	for i, m := range methods {
-		note := ""
-		if !m.Supported {
-			note = " (not supported)"
-		} else {
+	for _, m := range methods {
+		if m.Supported {
 			supported = append(supported, m)
 		}
-		fmt.Fprintf(r.Output, "  %d. %q [%q, %q]%s\n", i+1, m.Name, m.Type, m.Domain, note)
 	}
 	if o.AuthType != "" {
 		for _, m := range methods {
@@ -387,6 +434,7 @@ func (r *Runner) chooseMethod(methods []discovery.Method, o Options) (discovery.
 		return discovery.Method{}, errors.New("requested authentication type/domain is not advertised and supported")
 	}
 	if len(supported) == 1 {
+		fmt.Fprintf(r.Output, "Authentication: %q (%s, %q)\n", supported[0].Name, supported[0].Type, supported[0].Domain)
 		return supported[0], nil
 	}
 	if len(supported) == 0 {
@@ -394,6 +442,13 @@ func (r *Runner) chooseMethod(methods []discovery.Method, o Options) (discovery.
 	}
 	if o.NonInteractive {
 		return discovery.Method{}, errors.New("multiple authentication methods; provide --auth-type and --login-domain")
+	}
+	for i, m := range methods {
+		note := ""
+		if !m.Supported {
+			note = " (not supported)"
+		}
+		fmt.Fprintf(r.Output, "  %d. %q [%q, %q]%s\n", i+1, m.Name, m.Type, m.Domain, note)
 	}
 	s, e := r.ask("Authentication method number", "")
 	if e != nil {
@@ -432,7 +487,8 @@ func (r *Runner) trustCertificates(ctx context.Context, certs []vpn.CertificateI
 	}
 	return name, nil
 }
-func availableListener(reserved ...string) string {
+func availableListener(reserved ...string) string { return availableListenerFrom(1080, reserved...) }
+func availableListenerFrom(first int, reserved ...string) string {
 	ports := make(map[int]bool, len(reserved))
 	for _, address := range reserved {
 		_, port, err := net.SplitHostPort(address)
@@ -444,7 +500,7 @@ func availableListener(reserved ...string) string {
 			ports[n] = true
 		}
 	}
-	for port := 1080; port < 1100; port++ {
+	for port := first; port < first+20; port++ {
 		if ports[port] {
 			continue
 		}
@@ -510,7 +566,11 @@ func mergeConfig(original []byte, c config.Config, name, managedStatePath string
 	if p.TunnelCertificateFile == managedStatePath+".certificates.pem" {
 		p.TunnelCertificateFile = config.ManagedPath
 	}
-	for key, value := range map[string]any{"profiles": p, "listeners": c.Listeners[name]} {
+	for _, section := range []struct {
+		key   string
+		value any
+	}{{"profiles", p}, {"listeners", c.Listeners[name]}} {
+		key, value := section.key, section.value
 		mapping, err := mappingNode(root, key, effective[key])
 		if err != nil {
 			return nil, err
@@ -682,7 +742,7 @@ func validateListener(address string) error {
 	}
 	ip := net.ParseIP(host)
 	n, err := strconv.Atoi(port)
-	if ip == nil || !ip.IsLoopback() || err != nil || n < 1 || n > 65535 {
+	if ip == nil || !ip.IsLoopback() || err != nil || strings.Trim(port, "0123456789") != "" || n < 1 || n > 65535 {
 		return errors.New("mixed listener requires loopback IP and port 1..65535")
 	}
 	return nil

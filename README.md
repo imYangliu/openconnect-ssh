@@ -2,7 +2,18 @@
 
 OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/HTTP 混合代理。它面向通过 SSH 访问校内服务器的场景，也可以作为 sing-box 等应用的 VPN 代理出口。
 
-**当前源码版本为 `v0.1.0`。** 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+**当前源码版本为 `v0.1.0`。** 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+
+### 一条命令配置 VPN
+
+知道网关时，直接输入地址。下面以华东师范大学为例。
+
+```bash
+och setup vpn.ecnu.edu.cn
+och config show ecnu
+```
+
+OCH 自动发现协议和认证方式，推导配置名并分配回环代理端口。按提示登录和核对私有证书即可，无需手写 YAML。Windows 解压包中的命令为 `.\bin\och.exe`。需要配置 SSH 别名或自启动时可以使用完整向导 `och setup`。
 
 ### 命令行和可选桌面菜单
 

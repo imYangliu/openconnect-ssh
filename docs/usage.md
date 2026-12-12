@@ -56,11 +56,35 @@ och service status --json
 
 `och logs` 读取当前配置的私有事件文件，只记录时间、配置名、状态与固定错误类别。每份最多约 1 MiB，保留三份归档。后台启动输出另存于运行目录中的 `service.log`，启动时检查大小。配置文件和身份凭据不会出现在状态或事件日志中。
 
-`profile add NAME` 使用 setup 向导和相同选项。修改配置前先停止对应后台。需要移除配置时，如希望删除原生认证，先运行 `och logout --via lab`。再运行 `och service stop`、`och profile remove lab --yes`、`och service start`。移除只删除该 profile 和绑定它的监听定义，不修改认证、浏览器和 SSH 文件。仍被分流、SSH 或转发规则引用时会拒绝修改。
+`profile add NAME` 使用完整 setup 向导和相同选项。使用完整向导修改已有配置前，先停止对应后台。需要移除配置时，如希望删除原生认证，先运行 `och logout --via lab`。再运行 `och service stop`、`och profile remove lab --yes`、`och service start`。移除只删除该 profile 和绑定它的监听定义，不修改认证、浏览器和 SSH 文件。仍被分流、SSH 或转发规则引用时会拒绝修改。
 
 Windows、macOS、Linux 共用 `och service start|stop|restart|status|install|uninstall`。未注册自启动时也可按需启动。Unix 注销受管服务时会一并停用服务；Windows 移除登录任务后，运行中的后台可用 `service stop` 单独停止。
 
 ## 2. 首次配置向导
+
+### 快捷配置
+
+```bash
+och setup vpn.ecnu.edu.cn
+och config show ecnu
+```
+
+输入主机名或完整 HTTPS 地址。OCH 会自动发现认证方式，只有一个支持的方式时直接选用。多个方式时会要求选择。登录、证书核对等必要步骤仍需按提示完成。首次成功后启动后台并检查恢复结果。默认不会在快捷模式中修改个人 SSH 配置或注册登录自启动。
+
+配置名通常取注册域名中的组织名，如 `vpn.ecnu.edu.cn` 对应 `ecnu`。IP 和单标签主机回退到 `campus`。不同网关的默认名冲突时会附加数字。代理优先使用 `127.0.0.1:10808`，再尝试后续空闲端口。已有配置重复执行相同网关时，会显示已保存的信息并保留原文件。不同账号使用同一网关时请指定不同的 `--name`。
+
+```bash
+och add vpn.example.edu --name lab --listen 10809
+och config show
+och config show lab --json
+och config set lab.listen 10810
+```
+
+`add` 添加新配置，拒绝覆盖已有名称。后台运行时新增和修改端口只更新磁盘文件，现有连接及监听保持原样。用 `och status` 查看当前运行状态，方便时执行 `och service restart` 应用改动。使用自定义配置文件时，请始终带上同一个 `--config FILE`。
+
+删除前先停止后台。运行 `och remove lab` 并按提示确认，脚本中用 `och remove lab --yes`。删除会同时移除绑定的代理监听，但保留登录缓存、已确认的证书和个人 SSH 文件。需要清除登录状态时请先执行 `och logout --via lab`。如果仍有规则或转发引用该配置，删除会被拒绝。
+
+### 完整向导
 
 ```bash
 och setup
@@ -75,7 +99,7 @@ och setup --server https://vpn.example.com
 向导依次完成：
 
 1. 发现协议和公开认证方式。aTrust 可显示认证类型与登录域；只有一种支持的方式时自动选择。AnyConnect 识别基本认证表单及认证组，不承诺自动处理所有 SAML/MFA 流程。
-2. 选择配置名与回环混合代理端口。默认配置名为 `campus`。
+2. 选择配置名与回环混合代理端口。交互向导会根据网关建议名称。原有 `setup --server URL --non-interactive` 在未指定名称时仍使用 `campus`。
 3. 完成认证。密码在终端隐藏输入，CAS 在专用浏览器中完成。不会把密码写进配置或认证缓存。
 4. 对系统不信任的私有通道证书显示指纹，要求明确确认。仅在 OCH 中固定批准的证书，不修改系统信任。认证状态先保存，因此拒绝证书或后续连接失败不必重新做一次 CAS。
 5. 保存 YAML，启动服务，并检查新后台进程是否成功恢复认证状态。仅监听就绪不会被报告为 VPN 已就绪。
@@ -85,7 +109,7 @@ Windows 默认目录为 `%LOCALAPPDATA%\och`，对应的文件是 `config.yaml`�
 
 macOS 和 Linux 默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专用浏览器状态默认位于用户私有的 `~/.config/och/auth/` 与 `~/.config/och/browser/`，即使 `--config` 指向源码仓库，也不会把默认认证缓存写进仓库。
 
-服务已运行时，向导拒绝修改它的配置，避免中断现有连接。确实要修改时，先停止对应服务，再运行向导；替换已有配置需要确认。若用户服务定义已存在，向导不会覆盖它，可在保存后通过原来的服务管理器重启。
+服务已运行时，完整向导拒绝替换现有配置。确实要修改时，先停止对应服务，再运行向导；替换已有配置需要确认。若用户服务定义已存在，向导不会覆盖它，可在保存后通过原来的服务管理器重启。
 
 保存带 YAML 合并键、锚点或别名的配置时，向导会展开别名，保留有效配置和标量文本，避免修改共享锚点时影响其他 VPN。递归别名、过深或展开规模过大的配置会被拒绝，原文件保持不变。新增配置的默认代理端口会避开已保存的监听，即使后台尚未启动。
 
