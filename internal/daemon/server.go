@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
 	"github.com/imyangliu/openconnect-ssh/internal/ipc"
@@ -18,6 +19,10 @@ import (
 )
 
 type Reply struct {
+	Version string                     `json:"version,omitempty"`
+	Started time.Time                  `json:"started_at,omitzero"`
+	Details map[string]vpn.SessionInfo `json:"details,omitempty"`
+
 	Code          string             `json:"code,omitempty"`
 	TCPingVersion int                `json:"tcping_version,omitempty"`
 	TCPing        *TCPingResult      `json:"tcping,omitempty"`
@@ -29,6 +34,7 @@ type Reply struct {
 	Listeners     map[string]string  `json:"listeners,omitempty"`
 }
 type daemon struct {
+	started   time.Time
 	router    *routing.Router
 	sessions  *vpn.Manager
 	cancel    context.CancelFunc
@@ -48,7 +54,7 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 	defer cancel()
 	sessions := vpn.NewManager(ctx, c.Profiles, factory)
 	defer sessions.Close()
-	d := &daemon{sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
+	d := &daemon{started: time.Now().UTC(), sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
 	d.router = routing.New(c, sessions)
 	go watchNetwork(ctx, sessions.NetworkChanged)
 	control, release, err := ipc.Listen(c.Socket)
@@ -71,6 +77,8 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 		d.listeners = append(d.listeners, listenerBinding{Listener: listener, via: l.Via})
 		addresses[name] = listener.Addr().String()
 	}
+	stopEvents := observeEvents(c.Socket, sessions)
+	defer stopEvents()
 	d.wg.Add(1)
 	go d.accept(ctx, control, func(c net.Conn) { d.handleControl(ctx, c, addresses) })
 	mixed := proxy.NewHandler(sessions)
@@ -156,7 +164,13 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		}
 		json.NewEncoder(conn).Encode(reply)
 	case "status":
-		reply.Profiles = d.sessions.Status()
+		reply.Version = buildinfo.Version
+		reply.Started = d.started
+		reply.Details = d.sessions.Snapshot()
+		reply.Profiles = make(map[string]string, len(reply.Details))
+		for name, p := range reply.Details {
+			reply.Profiles[name] = p.State
+		}
 		reply.Listeners = addresses
 		json.NewEncoder(conn).Encode(reply)
 	case "stop":

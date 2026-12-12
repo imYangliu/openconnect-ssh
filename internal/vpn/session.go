@@ -41,6 +41,8 @@ type Manager struct {
 	cancel          context.CancelFunc
 	profiles        map[string]config.Profile
 	factory         Factory
+	traffic         map[string]*counters
+	events          chan<- Event
 	mu              sync.Mutex
 	entries         map[string]*sessionEntry
 	closed, offline bool
@@ -52,7 +54,11 @@ func NewManager(ctx context.Context, profiles map[string]config.Profile, factory
 }
 func newManager(ctx context.Context, profiles map[string]config.Profile, factory Factory, policy recoveryPolicy) *Manager {
 	ctx, cancel := context.WithCancel(ctx)
-	return &Manager{ctx: ctx, cancel: cancel, profiles: profiles, factory: factory, entries: make(map[string]*sessionEntry), policy: policy}
+	metrics := make(map[string]*counters, len(profiles))
+	for name := range profiles {
+		metrics[name] = &counters{}
+	}
+	return &Manager{traffic: metrics, ctx: ctx, cancel: cancel, profiles: profiles, factory: factory, entries: make(map[string]*sessionEntry), policy: policy}
 }
 func (m *Manager) Dial(ctx context.Context, via, address string) (net.Conn, error) {
 	return m.DialNetwork(ctx, via, "tcp", address)
@@ -131,6 +137,7 @@ func (m *Manager) beginLocked(base context.Context, name string, prev *sessionEn
 		e.state = "reconnecting"
 	}
 	m.entries[name] = e
+	m.emitLocked(name, e)
 	go func() {
 		retire(prev)
 		m.initialize(ctx, name, e)
@@ -185,12 +192,12 @@ func (m *Manager) initialize(ctx context.Context, name string, e *sessionEntry) 
 	if err != nil {
 		m.failureLocked(name, e, err, false, !interactive)
 	} else {
-		e.session = newTrackedSession(s)
+		e.session = newTrackedSession(s, m.traffic[name])
 		e.state = "ready"
 		e.attempt = 0
-
 	}
 	close(e.ready)
+	m.emitLocked(name, e)
 	m.mu.Unlock()
 	if err != nil {
 		e.cancel()
@@ -317,6 +324,7 @@ func (m *Manager) stopProfile(ctx context.Context, name string, forget bool) err
 		}
 	}
 	close(barrier.ready)
+	m.emitLocked(name, barrier)
 	m.mu.Unlock()
 	return err
 }

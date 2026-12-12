@@ -626,7 +626,7 @@ func saveConfig(path string, data, original []byte, existed bool) error {
 	}
 	current, err := os.ReadFile(path)
 	if existed && (err != nil || !bytes.Equal(current, original)) || !existed && !os.IsNotExist(err) {
-		return errors.New("configuration changed during setup; authentication is saved, but configuration was not overwritten")
+		return errors.New("configuration changed during editing; existing changes were preserved")
 	}
 	return writeAtomic(path, data)
 }

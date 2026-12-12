@@ -37,6 +37,14 @@ func RequestControl(ctx context.Context, c config.Config, request Request) (net.
 	}
 	reader := bufio.NewReaderSize(conn, 64*1024)
 	line, err := reader.ReadSlice('\n')
+	if request.Action == "status" && errors.Is(err, bufio.ErrBufferFull) {
+		body := append([]byte(nil), line...)
+		for errors.Is(err, bufio.ErrBufferFull) && len(body) < 2<<20 {
+			line, err = reader.ReadSlice('\n')
+			body = append(body, line...)
+		}
+		line = body
+	}
 	if err == nil {
 		err = json.Unmarshal(line, &reply)
 	}

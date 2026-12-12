@@ -12,16 +12,18 @@ type trackedSession struct {
 	mu          sync.Mutex
 	closed      bool
 	done        chan struct{}
+	traffic     *counters
 	connections map[*trackedConn]struct{}
 }
 type trackedConn struct {
 	net.Conn
-	owner *trackedSession
-	once  sync.Once
+	owner   *trackedSession
+	network string
+	once    sync.Once
 }
 
-func newTrackedSession(s Session) *trackedSession {
-	tracked := &trackedSession{Session: s, connections: make(map[*trackedConn]struct{}), done: make(chan struct{})}
+func newTrackedSession(s Session, traffic *counters) *trackedSession {
+	tracked := &trackedSession{Session: s, traffic: traffic, connections: make(map[*trackedConn]struct{}), done: make(chan struct{})}
 	return tracked
 }
 func (s *trackedSession) DialContext(ctx context.Context, n, a string) (net.Conn, error) {
@@ -35,7 +37,7 @@ func (s *trackedSession) DialContext(ctx context.Context, n, a string) (net.Conn
 	if e != nil {
 		return nil, e
 	}
-	wrapped := &trackedConn{Conn: c, owner: s}
+	wrapped := &trackedConn{Conn: c, owner: s, network: n}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -43,11 +45,18 @@ func (s *trackedSession) DialContext(ctx context.Context, n, a string) (net.Conn
 		return nil, net.ErrClosed
 	}
 	s.connections[wrapped] = struct{}{}
+	s.traffic.active(n).Add(1)
 	return wrapped, nil
 }
 func (c *trackedConn) Close() error {
 	var e error
-	c.once.Do(func() { c.owner.mu.Lock(); delete(c.owner.connections, c); c.owner.mu.Unlock(); e = c.Conn.Close() })
+	c.once.Do(func() {
+		c.owner.mu.Lock()
+		delete(c.owner.connections, c)
+		c.owner.traffic.active(c.network).Add(-1)
+		c.owner.mu.Unlock()
+		e = c.Conn.Close()
+	})
 	return e
 }
 func (c *trackedConn) CloseWrite() error {

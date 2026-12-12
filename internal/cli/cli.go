@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/browser"
+	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
 	"github.com/imyangliu/openconnect-ssh/internal/discovery"
@@ -26,7 +27,7 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
-const version = "v0.0.4"
+const version = buildinfo.Version
 
 const help = `och — native VPN sessions and SSH routing
 
@@ -37,7 +38,9 @@ const help = `och — native VPN sessions and SSH routing
   och connect NAME                           Activate a VPN using saved authentication
   och disconnect NAME                        Pause this VPN without clearing authentication
   och reconnect NAME                         Replace this VPN session
-  och status --config FILE                   Show session and listener state
+  och status [--json|--text] [--watch]       Inspect sessions, connections and bytes
+  och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
+  och profile list|show|add|remove            Manage VPN profiles
   och stop --config FILE                     Stop this service
   och login --via NAME [--remember] [--browser PATH]       Authenticate or restore a VPN
   och logout --via NAME                      Close this VPN and forget saved authentication
@@ -68,6 +71,23 @@ func Run(args []string) error {
 		fmt.Printf("och %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return nil
 	}
+	if args[0] == "status" || args[0] == "logs" || args[0] == "profile" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		var err error
+		switch args[0] {
+		case "status":
+			err = runStatus(ctx, args[1:])
+		case "logs":
+			err = logsCommand(ctx, args[1:])
+		case "profile":
+			err = profileCommand(ctx, args[1:])
+		}
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
 	var action string
 	command := args[0]
 	arguments := args[1:]
@@ -82,7 +102,10 @@ func Run(args []string) error {
 	flags.SetOutput(os.Stderr)
 	configFile := flags.String("config", config.DefaultPath(), "configuration file")
 	var via, policy, browserPath, server, protocol string
-	var remember bool
+	var remember, serviceJSON bool
+	if command == "service" && action == "status" {
+		flags.BoolVar(&serviceJSON, "json", false, "machine-readable status")
+	}
 	var sshName string
 	var reverse bool
 	var doctorJSON bool
@@ -182,7 +205,7 @@ func Run(args []string) error {
 		if flags.NArg() != 0 {
 			return errors.New("service takes no positional arguments after its subcommand")
 		}
-		return runService(ctx, action, path)
+		return runService(ctx, action, path, serviceJSON)
 	}
 	if command == "doctor" {
 		return runDoctor(ctx, path, doctorOptions{via: via, policy: policy, ssh: sshName, forward: forwardName, json: doctorJSON, timeout: doctorTimeout, args: flags.Args()})
@@ -205,7 +228,7 @@ func Run(args []string) error {
 			if e != nil {
 				return e
 			}
-			if err = service.Start(ctx, exe, path, c); err != nil {
+			if err = service.StartManaged(ctx, exe, path, c); err != nil {
 				return err
 			}
 		}
@@ -266,7 +289,7 @@ func Run(args []string) error {
 			return errors.New("serve takes no positional arguments")
 		}
 		return daemon.Serve(ctx, c, vpn.NewNativeSession, func(map[string]string) { fmt.Fprintln(os.Stderr, "OCH ready:", c.Socket) })
-	case "status", "stop":
+	case "stop":
 		if flags.NArg() != 0 {
 			return errors.New(command + " takes no positional arguments")
 		}

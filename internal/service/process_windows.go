@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -65,25 +65,6 @@ func Installed(ctx context.Context, executable, path string) (bool, error) {
 	return err == nil, err
 }
 
-func Restart(ctx context.Context, executable, path string, c config.Config) error {
-	if IsRunning(ctx, c) {
-		stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		conn, _, err := daemon.RequestControl(stopCtx, c, daemon.Request{Action: "stop"})
-		if err != nil {
-			return err
-		}
-		conn.Close()
-		for IsRunning(stopCtx, c) {
-			select {
-			case <-stopCtx.Done():
-				return errors.New("OCH is still shutting down")
-			case <-time.After(50 * time.Millisecond):
-			}
-		}
-		if err = stopCtx.Err(); err != nil {
-			return err
-		}
-	}
+func StartManaged(ctx context.Context, executable, path string, c config.Config) error {
 	return Start(ctx, executable, path, c)
 }

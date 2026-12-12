@@ -32,6 +32,30 @@ och logout --via campus
 
 后台使用协议心跳、认证刷新结果和本机网络接口变化判断健康状况，不对公共地址发送周期探测。瞬时网络失败从 1 秒开始退避，最长 60 秒。认证失效等待显式登录。网络恢复或唤醒时，主动恢复之前有需求的配置，清空隧道 DNS 缓存。已有流量的会话优先交给协议层恢复；空闲且具备可复用认证的会话会重新建立。已断开的 TCP 连接需要应用重连。
 
+## 状态、流量、管理和日志
+
+```bash
+och status
+och status --json
+och status --watch --interval 2s
+och status --watch --json --count 5
+och logs --tail 30
+och logs --follow
+och logs --path
+och profile list --json
+och profile show campus
+och profile add lab --server https://vpn.example.edu
+och service status --json
+```
+
+终端默认展示表格，普通管道保留兼容的 JSON。用 `--text` 强制表格。监控模式每秒刷新，`--json` 每行输出一个快照。TCP、UDP 和 ECHO 是当前打开的连接、流或探测数。发送和接收字节是本次后台运行期间按 VPN 配置累计的应用数据，跨重新连接保留，不含直连、隧道封装或底层重传。速率根据相邻快照计算。
+
+`och logs` 读取当前配置的私有事件文件，只记录时间、配置名、状态与固定错误类别。每份最多约 1 MiB，保留三份归档。后台启动输出另存于运行目录中的 `service.log`，启动时检查大小。配置文件和身份凭据不会出现在状态或事件日志中。
+
+`profile add NAME` 使用 setup 向导和相同选项。修改配置前先停止对应后台。需要移除配置时，如希望删除原生认证，先运行 `och logout --via lab`。再运行 `och service stop`、`och profile remove lab --yes`、`och service start`。移除只删除该 profile 和绑定它的监听定义，不修改认证、浏览器和 SSH 文件。仍被分流、SSH 或转发规则引用时会拒绝修改。
+
+Windows、macOS、Linux 共用 `och service start|stop|restart|status|install|uninstall`。未注册自启动时也可按需启动。Unix 注销受管服务时会一并停用服务；Windows 移除登录任务后，运行中的后台可用 `service stop` 单独停止。
+
 ## 2. 首次配置向导
 
 ```bash

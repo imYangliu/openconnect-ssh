@@ -15,6 +15,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/journal"
 	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 )
 
@@ -46,7 +47,11 @@ func Start(ctx context.Context, executable, configPath string, c config.Config) 
 	if IsRunning(ctx, c) {
 		return nil
 	}
-	log, err := privatefs.Append(filepath.Join(dir, "service.log"))
+	path := filepath.Join(dir, "service.log")
+	if err = journal.Rotate(path, journal.MaxSize); err != nil {
+		return err
+	}
+	log, err := privatefs.Append(path)
 	if err != nil {
 		return err
 	}
@@ -134,4 +139,32 @@ func Definition(goos, home, executable, configPath string) (string, []byte, erro
 	default:
 		return "", nil, errors.New("automatic user service installation supports macOS and Linux")
 	}
+}
+
+func Stop(ctx context.Context, c config.Config) error {
+	if !IsRunning(ctx, c) {
+		return ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	conn, _, err := daemon.RequestControl(ctx, c, daemon.Request{Action: "stop"})
+	if err != nil {
+		return err
+	}
+	conn.Close()
+	for IsRunning(ctx, c) {
+		select {
+		case <-ctx.Done():
+			return errors.New("OCH is still shutting down")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return ctx.Err()
+}
+
+func Restart(ctx context.Context, exe, path string, c config.Config) error {
+	if err := Stop(ctx, c); err != nil {
+		return err
+	}
+	return StartManaged(ctx, exe, path, c)
 }

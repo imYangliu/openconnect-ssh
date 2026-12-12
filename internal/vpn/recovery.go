@@ -99,6 +99,7 @@ func (m *Manager) invalidate(name string, e *sessionEntry, cause error) {
 	failed := &sessionEntry{ready: make(chan struct{}), since: time.Now()}
 	m.entries[name] = failed
 	m.failureLocked(name, failed, cause, true, true)
+	m.emitLocked(name, failed)
 	m.mu.Unlock()
 	retire(e)
 	close(failed.ready)
@@ -137,6 +138,7 @@ func (m *Manager) offlineLocked(name string) *sessionEntry {
 	e := &sessionEntry{ready: make(chan struct{}), state: "offline", reason: "network", err: ErrOffline, since: time.Now()}
 	close(e.ready)
 	m.entries[name] = e
+	m.emitLocked(name, e)
 	return e
 }
 
@@ -177,6 +179,7 @@ func (m *Manager) NetworkChanged(online bool) {
 }
 
 type SessionInfo struct {
+	Traffic  Traffic   `json:"traffic"`
 	State    string    `json:"state"`
 	Protocol string    `json:"protocol"`
 	Reason   string    `json:"reason,omitempty"`
@@ -190,7 +193,7 @@ func (m *Manager) Snapshot() map[string]SessionInfo {
 	profiles := make(map[string]SessionInfo, len(m.profiles))
 	live := make(map[string]*trackedSession)
 	for name, p := range m.profiles {
-		info := SessionInfo{State: "idle", Protocol: p.Protocol}
+		info := SessionInfo{State: "idle", Protocol: p.Protocol, Traffic: m.traffic[name].snapshot()}
 		if e := m.entries[name]; e != nil {
 			info.State, info.Reason, info.Since, info.RetryAt, info.Attempt = e.state, e.reason, e.since, e.retryAt, e.attempt
 			if e.state == "ready" && e.complete() {
