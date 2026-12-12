@@ -39,9 +39,11 @@ jobs:
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath build/verify
           $source = (Get-Item build/verify/*/source).FullName
           & "$source/scripts/build-windows.ps1"
-          $built = (Get-FileHash "$source/../bin/och.exe").Hash
-          if ((Get-FileHash "$source/build/bin/och.exe").Hash -ne $built) {
-            throw 'Offline rebuild differs from packaged binary'
+          foreach ($exe in 'och.exe','och-tray.exe') {
+            $built = (Get-FileHash "$source/../bin/$exe").Hash
+            if ((Get-FileHash "$source/build/bin/$exe").Hash -ne $built) {
+              throw "Offline rebuild differs from $exe"
+            }
           }
       - uses: actions/upload-artifact@v7
         with:

@@ -4,6 +4,7 @@ go 1.25.6
 
 require (
 	github.com/Microsoft/go-winio v0.6.2
+	github.com/ebitengine/purego v0.11.3
 	github.com/go-ole/go-ole v1.3.0
 	github.com/mythologyli/zju-connect v0.0.0
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261103042440-6c98622bada6

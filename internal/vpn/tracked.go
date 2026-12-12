@@ -12,6 +12,8 @@ type trackedSession struct {
 	mu          sync.Mutex
 	closed      bool
 	done        chan struct{}
+	life        context.Context
+	dialing     int
 	traffic     *counters
 	connections map[*trackedConn]struct{}
 }
@@ -22,28 +24,40 @@ type trackedConn struct {
 	once    sync.Once
 }
 
-func newTrackedSession(s Session, traffic *counters) *trackedSession {
-	tracked := &trackedSession{Session: s, traffic: traffic, connections: make(map[*trackedConn]struct{}), done: make(chan struct{})}
+func newTrackedSession(life context.Context, s Session, traffic *counters) *trackedSession {
+	tracked := &trackedSession{Session: s, life: life, traffic: traffic, connections: make(map[*trackedConn]struct{}), done: make(chan struct{})}
 	return tracked
 }
 func (s *trackedSession) DialContext(ctx context.Context, n, a string) (net.Conn, error) {
 	s.mu.Lock()
-	closed := s.closed
+	if s.closed || s.life.Err() != nil {
+		s.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	s.dialing++
 	s.mu.Unlock()
-	if closed {
-		return nil, net.ErrClosed
-	}
-	c, e := s.Session.DialContext(ctx, n, a)
-	if e != nil {
-		return nil, e
-	}
-	wrapped := &trackedConn{Conn: c, owner: s, network: n}
+	dialCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(s.life, cancel)
+	c, err := s.Session.DialContext(dialCtx, n, a)
+	stop()
+	cancel()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		c.Close()
+	s.dialing--
+	if s.closed || s.life.Err() != nil || err != nil || c == nil || ctx.Err() != nil {
+		s.mu.Unlock()
+		if c != nil {
+			c.Close()
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			return nil, err
+		}
 		return nil, net.ErrClosed
 	}
+	defer s.mu.Unlock()
+	wrapped := &trackedConn{Conn: c, owner: s, network: n}
 	s.connections[wrapped] = struct{}{}
 	s.traffic.active(n).Add(1)
 	return wrapped, nil
@@ -99,7 +113,7 @@ func (s *trackedSession) Err() error {
 func (s *trackedSession) idle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.connections) == 0
+	return s.dialing == 0 && len(s.connections) == 0
 }
 func (s *trackedSession) underlying() Session {
 	if store, ok := s.Session.(*storedSession); ok {

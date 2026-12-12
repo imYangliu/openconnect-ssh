@@ -201,3 +201,57 @@ func TestConcurrentReconnectJoinsOneGeneration(t *testing.T) {
 		t.Fatal(attempts.Load())
 	}
 }
+
+func TestPauseCancelsPendingDialAndPreventsAutomaticWake(t *testing.T) {
+	entered := make(chan struct{})
+	m := NewManager(t.Context(), casProfiles(), func(context.Context, config.Profile) (Session, error) {
+		return &testSession{dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			close(entered)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}, nil
+	})
+	defer m.Close()
+	done := make(chan error, 1)
+	go func() { _, err := m.Dial(t.Context(), "campus", "target:22"); done <- err }()
+	<-entered
+	if err := m.Disconnect(t.Context(), "campus"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pending dial ignored pause")
+	}
+	m.NetworkChanged(true)
+	if m.Status()["campus"] != "disconnected" {
+		t.Fatal(m.Status())
+	}
+}
+func TestFreshLoginReplacesHealthyGeneration(t *testing.T) {
+	var calls atomic.Int32
+	first := &testSession{}
+	m := NewManager(t.Context(), casProfiles(), func(ctx context.Context, p config.Profile) (Session, error) {
+		if calls.Add(1) == 1 {
+			return first, nil
+		}
+		options, _ := ctx.Value(bootstrapKey{}).(*BootstrapOptions)
+		if options == nil || !options.Fresh {
+			t.Error("renewal did not request fresh credentials")
+		}
+		return &testSession{}, nil
+	})
+	defer m.Close()
+	if err := m.Connect(t.Context(), "campus"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Login(t.Context(), "campus", BootstrapOptions{Fresh: true, Browser: func(context.Context, string) (string, error) { return "", nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 || first.closed.Load() != 1 || m.Status()["campus"] != "ready" {
+		t.Fatal(calls.Load(), m.Status())
+	}
+}

@@ -166,13 +166,17 @@ func (m *Manager) NetworkChanged(online bool) {
 		if e.state != "ready" {
 			continue
 		}
-		if online {
+		if !online {
+			m.emitLocked(name, &sessionEntry{state: "offline", reason: "network"})
+		} else {
 			e.session.clearDNS()
 			p := m.profiles[name]
 			// Keep live SSH streams and in-memory-only logins intact. The protocol
 			// supervisor handles short interruptions, the watcher handles terminal loss.
 			if e.session.idle() && (p.AuthStateFile != "" || p.CookieEnv != "" || p.PasswordEnv != "") {
 				m.beginLocked(m.ctx, name, e, 1)
+			} else {
+				m.emitLocked(name, e)
 			}
 		}
 	}

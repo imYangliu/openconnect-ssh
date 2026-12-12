@@ -45,7 +45,7 @@ func (m *Manager) Login(ctx context.Context, via string, options BootstrapOption
 	if previous != nil {
 		select {
 		case <-previous.ready:
-			if previous.session != nil && previous.err == nil {
+			if !options.Fresh && previous.session != nil && previous.err == nil {
 				if previous.session.Err() == nil {
 					m.mu.Unlock()
 					return nil

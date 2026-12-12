@@ -148,7 +148,7 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		result := d.diagnose(ctx, request)
 		json.NewEncoder(conn).Encode(Reply{Diagnostic: &result})
 	case "login":
-		d.handleLogin(ctx, conn, reader, request.Via)
+		d.handleLogin(ctx, conn, reader, request.Via, request.Fresh)
 	case "resume", "pause", "reconnect":
 		d.profileControl(ctx, conn, request)
 	case "ensure":
@@ -196,6 +196,7 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 }
 
 type Request struct {
+	Fresh        bool          `json:"fresh,omitempty"`
 	Action       string        `json:"action"`
 	PingSequence int           `json:"ping_sequence,omitempty"`
 	Timeout      time.Duration `json:"timeout,omitempty"`

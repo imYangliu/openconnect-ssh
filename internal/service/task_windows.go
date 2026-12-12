@@ -29,7 +29,8 @@ const (
 
 var errTaskMissing = errors.New("no OCH logon task for this configuration")
 
-func newTask(executable, path string) (logonTask, error) {
+func newTask(executable, path string) (logonTask, error) { return taskFor(executable, path, false) }
+func taskFor(executable, path string, tray bool) (logonTask, error) {
 	if !filepath.IsAbs(executable) || !filepath.IsAbs(path) || strings.ContainsAny(executable+path, "\x00\r\n\"") {
 		return logonTask{}, errors.New("logon task requires absolute single-line paths")
 	}
@@ -42,6 +43,10 @@ func newTask(executable, path string) (logonTask, error) {
 	name := "OCH-" + Label(owner+"\x00"+strings.ToLower(path))
 	escape := func(v string) string { var b strings.Builder; xml.EscapeText(&b, []byte(v)); return b.String() }
 	args := windows.ComposeCommandLine([]string{"service", "start", "--config", path})
+	if tray {
+		name = "OCH-Tray-" + Label(owner+"\x00"+strings.ToLower(path))
+		args = windows.ComposeCommandLine([]string{"--config", path})
+	}
 	doc := fmt.Sprintf(`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Description>OCH logon %s</Description></RegistrationInfo>
 <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>%s</UserId></LogonTrigger></Triggers>

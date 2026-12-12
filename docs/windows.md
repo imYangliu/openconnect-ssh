@@ -1,4 +1,4 @@
-# OCH v0.0.3 · Windows x64
+# OCH v0.1.0 · Windows x64
 
 ## 首次运行
 
@@ -17,12 +17,20 @@
 - 自动登录任务和 SSH 配置都会在交互式向导中征求选择。只想手动启动时，在自启动问题选 `n`。使用 `setup --no-start` 可完成首次认证而不启动后台。
 - 若要只改自己的 YAML，可以从 `examples\config.yaml` 开始。示例中的地址无法直接登录。配置前台与后台必须使用同一份 `--config`。
 
+## 可选系统托盘
+
+双击 `bin\och-tray.exe` 或运行 `.\bin\och.exe tray`。桌面菜单不需要管理员权限，首次启动不会自动注册登录任务。菜单的登录启动开关只管理托盘。后台的登录任务可单独安装。完整说明见 [桌面菜单](desktop.md)。
+
 ## 日常使用
 
 以下示例假设使用默认路径和配置名。已有其他版本时先检查当前终端指向的程序。升级前请停止旧后台，保留配置和认证目录。
 
 ```powershell
-.\bin\och.exe status
+.\bin\och.exe status --text
+.\bin\och.exe status --json
+.\bin\och.exe status --watch --count 3
+.\bin\och.exe profile list
+.\bin\och.exe logs --tail 20
 .\bin\och.exe doctor --json
 .\bin\och.exe login --via campus --remember
 .\bin\och.exe service status
@@ -102,9 +110,10 @@ $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
 $env:GOWORK = 'off'
 go build -trimpath -buildvcs=false -o .\build\bin\och.exe ./cmd/och
+go build -trimpath -buildvcs=false '-ldflags=-H=windowsgui' -o .\build\bin\och-tray.exe ./cmd/och-tray
 ```
 
-维护者在干净的 Git 检出中使用 `-Check -Package -Version v0.0.3` 打包。输出位于 `dist\`。使用 `Get-FileHash -Algorithm SHA256` 对照同名的 `.sha256` 文件。打包不签名，也不发布 GitHub Release。
+维护者在干净的 Git 检出中使用 `-Check -Package -Version v0.1.0` 打包。输出位于 `dist\`。使用 `Get-FileHash -Algorithm SHA256` 对照同名的 `.sha256` 文件。打包不签名，也不发布 GitHub Release。
 
 ## 真实环境验收清单
 

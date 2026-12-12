@@ -42,7 +42,8 @@ const help = `och — native VPN sessions and SSH routing
   och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
   och profile list|show|add|remove            Manage VPN profiles
   och stop --config FILE                     Stop this service
-  och login --via NAME [--remember] [--browser PATH]       Authenticate or restore a VPN
+  och login --via NAME [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
+  och tray [--config FILE]                   Launch the optional desktop menu
   och logout --via NAME                      Close this VPN and forget saved authentication
   och proxy-command --config FILE --via NAME HOST PORT
   och proxy-command --config FILE --policy NAME HOST PORT
@@ -102,7 +103,7 @@ func Run(args []string) error {
 	flags.SetOutput(os.Stderr)
 	configFile := flags.String("config", config.DefaultPath(), "configuration file")
 	var via, policy, browserPath, server, protocol string
-	var remember, serviceJSON bool
+	var remember, fresh, serviceJSON bool
 	if command == "service" && action == "status" {
 		flags.BoolVar(&serviceJSON, "json", false, "machine-readable status")
 	}
@@ -143,6 +144,7 @@ func Run(args []string) error {
 		flags.StringVar(&browserPath, "browser", "", "Chrome/Chromium/Edge executable")
 	}
 	if command == "login" {
+		flags.BoolVar(&fresh, "fresh", false, "replace the active session and authenticate without cached state")
 		flags.BoolVar(&remember, "remember", false, "retain a private OCH browser login profile")
 	}
 	if command == "setup" || command == "auth-info" {
@@ -165,7 +167,7 @@ func Run(args []string) error {
 		flags.BoolVar(&noRemember, "no-remember", false, "discard the dedicated browser profile after setup")
 	}
 	switch command {
-	case "connect", "disconnect", "reconnect", "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
+	case "tray", "connect", "disconnect", "reconnect", "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
 	default:
 		return errors.New("unknown command; run och --help")
 	}
@@ -181,6 +183,12 @@ func Run(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if command == "tray" {
+		if flags.NArg() != 0 {
+			return errors.New("tray accepts only --config")
+		}
+		return launchTray(path)
+	}
 	if command == "auth-info" {
 		if server == "" || flags.NArg() != 0 {
 			return errors.New("auth-info requires --server URL and no positional arguments")
@@ -263,7 +271,7 @@ func Run(args []string) error {
 		if flags.NArg() != 0 || via == "" {
 			return errors.New("login requires --via NAME and no positional arguments")
 		}
-		if err := daemon.Login(ctx, c, via, vpn.BootstrapOptions{Browser: browserHandler(via, c.Profiles[via], browserPath, remember), PasswordPrompt: readPassword}); err != nil {
+		if err := daemon.Login(ctx, c, via, vpn.BootstrapOptions{Fresh: fresh, Browser: browserHandler(via, c.Profiles[via], browserPath, remember), PasswordPrompt: readPassword}); err != nil {
 			return err
 		}
 		fmt.Fprintln(os.Stdout, "VPN authentication complete")

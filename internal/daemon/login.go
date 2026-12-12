@@ -37,7 +37,7 @@ func readLoginMessage(reader *bufio.Reader) (loginMessage, error) {
 	return message, nil
 }
 
-func (d *daemon) handleLogin(ctx context.Context, conn net.Conn, reader *bufio.Reader, via string) {
+func (d *daemon) handleLogin(ctx context.Context, conn net.Conn, reader *bufio.Reader, via string, fresh bool) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	conn.SetDeadline(time.Now().Add(5 * time.Minute))
@@ -86,7 +86,7 @@ func (d *daemon) handleLogin(ctx context.Context, conn net.Conn, reader *bufio.R
 			return response.Password, nil
 		}
 	}
-	err := d.sessions.Login(ctx, via, vpn.BootstrapOptions{Browser: callback, PasswordPrompt: password})
+	err := d.sessions.Login(ctx, via, vpn.BootstrapOptions{Browser: callback, PasswordPrompt: password, Fresh: fresh})
 	if err != nil {
 		// Backend errors can contain a single-use ticket inside an HTTP request URL.
 		category, status := vpn.LoginFailureDetails(err)
@@ -112,7 +112,7 @@ func Login(ctx context.Context, c config.Config, via string, options vpn.Bootstr
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	conn.SetDeadline(time.Now().Add(5 * time.Minute))
-	if err = json.NewEncoder(conn).Encode(Request{Action: "login", Request: routing.Request{Via: via}}); err != nil {
+	if err = json.NewEncoder(conn).Encode(Request{Action: "login", Fresh: options.Fresh, Request: routing.Request{Via: via}}); err != nil {
 		return errors.New("could not start login exchange")
 	}
 	reader := bufio.NewReaderSize(conn, 16*1024)

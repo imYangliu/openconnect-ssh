@@ -4,7 +4,7 @@ param(
     [switch] $Check,
     [switch] $Package,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$')]
-    [string] $Version = 'v0.0.3-local'
+    [string] $Version = 'v0.1.0-local'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -19,6 +19,13 @@ function Invoke-OchTool {
         throw "$Program failed ($LASTEXITCODE)."
     }
 }
+function Build-OchTray {
+    param([string] $Directory, [string] $Mode)
+    $tray = Join-Path $Directory 'och-tray.exe'
+    Invoke-OchTool go @('build', $Mode, '-trimpath', '-buildvcs=false', '-ldflags=-H=windowsgui', '-o', $tray, './cmd/och-tray')
+    $child = Start-Process -FilePath $tray -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+    if ($child.ExitCode -ne 0) { throw "Tray self-test failed ($($child.ExitCode))." }
+}
 Push-Location -LiteralPath $root
 try {
     $env:GOOS = 'windows'
@@ -30,6 +37,7 @@ try {
     if (Test-Path -LiteralPath 'vendor\modules.txt') { $mode = '-mod=vendor' }
     Invoke-OchTool go @('version')
     Invoke-OchTool go @('build', $mode, '-trimpath', '-buildvcs=false', '-o', $env:OCH_TEST_EXE, './cmd/och')
+    Build-OchTray (Split-Path -Parent $env:OCH_TEST_EXE) $mode
     if ($Check) {
         Invoke-OchTool go @('vet', $mode, './...')
         Invoke-OchTool go @('test', $mode, '-count=1', '-timeout=180s', './...')
@@ -63,13 +71,15 @@ try {
         try {
             $env:OCH_TEST_EXE = Join-Path $bundle 'bin\och.exe'
             Invoke-OchTool go @('build', '-mod=vendor', '-trimpath', '-buildvcs=false', '-o', $env:OCH_TEST_EXE, './cmd/och')
+            Build-OchTray (Join-Path $bundle 'bin') '-mod=vendor'
             Invoke-OchTool go @('test', '-mod=vendor', '-count=1', './tests/smoke')
+            Copy-Item -LiteralPath "$bundle\bin\och-tray.exe" -Destination "$root\build\bin\och-tray.exe" -Force
             Copy-Item -LiteralPath $env:OCH_TEST_EXE -Destination "$root\build\bin\och.exe" -Force
         } finally {
             Pop-Location
         }
         Copy-Item -LiteralPath 'examples\config.yaml','examples\ssh_config.example' -Destination "$bundle\examples"
-        Copy-Item -LiteralPath 'LICENSE','THIRD_PARTY_NOTICES.md','docs\windows.md' -Destination $bundle
+        Copy-Item -LiteralPath 'LICENSE','THIRD_PARTY_NOTICES.md','docs\windows.md','docs\desktop.md' -Destination $bundle
         $zip = Join-Path $dist "$packageName.zip"
         Invoke-OchTool tar.exe @('-a', '-cf', $zip, '-C', $stage, $packageName)
         $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

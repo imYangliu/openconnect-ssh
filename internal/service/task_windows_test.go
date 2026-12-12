@@ -16,6 +16,10 @@ func TestWindowsLogonTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tray, err := taskFor(filepath.Join(root, "och-tray.exe"), path, true)
+	if err != nil || tray.name == task.name || strings.Contains(tray.document, "service start") || !strings.Contains(tray.document, "och-tray.exe") || !strings.Contains(tray.document, "--config") {
+		t.Fatal("tray and daemon definitions must be separate", err)
+	}
 	if !task.matches(task.document) || task.matches(strings.Replace(task.document, task.name, "unrelated", 1)) {
 		t.Fatal("wrong ownership check")
 	}
@@ -32,6 +36,9 @@ func TestWindowsLogonTask(t *testing.T) {
 	// TASK_VALIDATE_ONLY does not create or modify any task.
 	if os.Getenv("OCH_TEST_SCHEDULER") == "1" {
 		ctx := context.Background()
+		if err = tray.apply(ctx, taskValidate); err != nil {
+			t.Fatal("tray logon XML", err)
+		}
 		if err = task.apply(ctx, taskValidate); err != nil {
 			t.Fatalf("Task Scheduler rejected XML: %v", err)
 		}

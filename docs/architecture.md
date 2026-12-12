@@ -1,11 +1,13 @@
 # 原生会话设计
 
-一个 Go 二进制提供前台 SSH ProxyCommand 和后台会话服务。原生版不兼容旧版外部 OpenConnect CLI 的配置与命令。入口位于 `cmd/och/main.go`，实现按职责放在 `internal/`。
+核心 Go 二进制提供前台 SSH ProxyCommand 和后台会话服务。独立可选的桌面程序通过同一套 IPC 查询状态并发送用户指令，登录和配置由 CLI 执行。原生版不兼容旧版外部 OpenConnect CLI 的配置与命令。入口位于 `cmd/och/main.go`，实现按职责放在 `internal/`。
 
 ## 代码组织
 
 | 路径 | 职责 |
 | --- | --- |
+| `cmd/och-tray` 和 `internal/desktop` | 原生通知区域、菜单栏和登录提醒。 |
+| `internal/journal` | 受限的状态事件记录及轮转。 |
 | `cmd/och` | 调用 CLI，打印错误并设置退出码。 |
 | `internal/browser` | 专用浏览器启动、CAS 回调捕获与临时配置清理。 |
 | `internal/cli` | 命令参数、配置选择和服务调用。 |

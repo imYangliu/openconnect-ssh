@@ -35,3 +35,6 @@ jobs:
 
       - name: Check CLI
         run: make check
+
+      - name: Build and exercise the AppKit menu
+        run: bash scripts/build-macos.sh

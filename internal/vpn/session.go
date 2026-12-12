@@ -192,7 +192,7 @@ func (m *Manager) initialize(ctx context.Context, name string, e *sessionEntry) 
 	if err != nil {
 		m.failureLocked(name, e, err, false, !interactive)
 	} else {
-		e.session = newTrackedSession(s, m.traffic[name])
+		e.session = newTrackedSession(ctx, s, m.traffic[name])
 		e.state = "ready"
 		e.attempt = 0
 	}
@@ -227,7 +227,33 @@ func (m *Manager) wait(ctx context.Context, name string, e *sessionEntry) (*sess
 	return e, nil
 }
 func (m *Manager) getEntry(ctx context.Context, name string) (*sessionEntry, error) {
-	return m.acquire(ctx, name, "demand")
+	entry, err := m.acquire(ctx, name, "demand")
+	if err == nil || ctx.Err() != nil {
+		return entry, err
+	}
+	// Bridge only the first, brief transport outage. Never retry a target
+	// operation here: no application bytes or dial attempts have been issued.
+	m.mu.Lock()
+	next := m.entries[name]
+	if m.closed || m.offline || next == nil || next.state != "reconnecting" || next.attempt != 0 || next.retryAt.IsZero() {
+		m.mu.Unlock()
+		return nil, err
+	}
+	delay := time.Until(next.retryAt)
+	m.mu.Unlock()
+	if end, ok := ctx.Deadline(); ok && time.Until(end) <= delay {
+		return nil, err
+	}
+	timer := time.NewTimer(max(0, delay))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-m.ctx.Done():
+		return nil, errStopping
+	case <-timer.C:
+		return m.acquire(ctx, name, "demand")
+	}
 }
 
 func (m *Manager) acquire(ctx context.Context, name, action string) (*sessionEntry, error) {

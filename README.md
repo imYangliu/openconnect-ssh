@@ -2,7 +2,19 @@
 
 OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/HTTP 混合代理。它面向通过 SSH 访问校内服务器的场景，也可以作为 sing-box 等应用的 VPN 代理出口。
 
-**当前源码版本为 `v0.0.5`。** 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+**当前源码版本为 `v0.1.0`。** 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+
+### 命令行和可选桌面菜单
+
+```bash
+och connect campus
+och status --watch
+och profile list
+och logs --tail 20
+och tray
+```
+
+[桌面菜单](docs/desktop.md)支持 Windows 通知区域和 macOS 菜单栏。单独的桌面进程提供状态图标、登录提醒、连接控制、复制代理地址和可选登录自启动。Linux 与无桌面环境只需 CLI。使用说明见[连接控制和状态查询](docs/usage.md)。
 
 ## 为什么做 OCH
 
@@ -41,7 +53,7 @@ export PATH="$HOME/.local/bin:$PATH"
 och --help
 ```
 
-安装器从当前 checkout 构建，不下载 release，也不安装 OpenConnect。也可从[发布页](https://github.com/imYangliu/openconnect-ssh/releases)下载 `v0.0.2` 的 macOS arm64 或 Linux x86_64 预编译包。预编译包对应其标签版本，压缩包包含许可证、完整源代码和 vendored 依赖。旧版 `v0.1.0-alpha.2` 使用外部 OpenConnect，不支持原生命令。
+安装器从当前 checkout 构建，不下载 release，也不安装 OpenConnect。可在[发布页](https://github.com/imYangliu/openconnect-ssh/releases)检查已发布的标签与预编译包。预编译包对应其标签版本，压缩包包含许可证、完整源代码和 vendored 依赖。旧版 `v0.1.0-alpha.2` 使用外部 OpenConnect，不支持原生命令。
 
 然后运行首次配置向导：
 

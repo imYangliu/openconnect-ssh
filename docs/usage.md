@@ -18,6 +18,10 @@ och --help
 
 如果只想在源码目录运行，执行 `make build`，再用 `./build/bin/och` 替代本文中的 `och`。已有其他版本时，用 `command -v och` 确认实际路径。更新二进制后，已经运行的后台进程仍是旧版本；需要通过对应服务管理器重启后才能使用新增命令。
 
+## 可选桌面集成
+
+运行 `och tray` 或双击 Windows 版 `och-tray.exe`、macOS 版 `OCH.app`。支持 `--config FILE`。菜单只读取本地状态，不会为展示状态发起 VPN 登录或目标探测。需要主动放弃当前活动会话并跳过磁盘认证缓存时，可运行 `och login --fresh --via campus`。该操作会断开现有连接。更多说明见 [桌面菜单](desktop.md)。
+
 ## 每个 VPN 的连接控制
 
 ```bash

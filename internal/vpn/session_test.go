@@ -103,12 +103,12 @@ func TestTerminalSessionFailsThenReinitializes(t *testing.T) {
 	if m.Status()["campus"] != "failed" {
 		t.Fatal("dead tunnel reported ready")
 	}
-	m.Dial(context.Background(), "campus", "host:22")
-	m.Dial(context.Background(), "campus", "host:22")
-	if created.Load() != 1 || first.closed.Load() != 1 {
-		t.Fatal("cooldown or close failed")
+	if err := m.Ensure(t.Context(), "campus"); err != nil {
+		t.Fatal("first demand did not survive terminal loss", err)
 	}
-	waitFor(t, func() bool { return created.Load() == 2 && m.Status()["campus"] == "ready" })
+	if created.Load() != 2 || first.closed.Load() != 1 {
+		t.Fatal("duplicate initialization or close failed")
+	}
 	m.Dial(context.Background(), "campus", "host:22")
 	if created.Load() != 2 {
 		t.Fatal("terminal session was never reinitialized")

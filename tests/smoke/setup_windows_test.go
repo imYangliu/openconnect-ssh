@@ -145,6 +145,22 @@ func TestSetupRestoresInBackground(t *testing.T) {
 	if posts.Load() != 1 || connections.Load() != 3 {
 		t.Fatalf("restart did not reuse cached session: posts=%d connections=%d", posts.Load(), connections.Load())
 	}
+	run("disconnect", "campus")
+	if e := daemon.Ensure(ctx, c, "campus"); e == nil {
+		t.Fatal("paused profile reconnected")
+	}
+	if _, e := os.Stat(state); e != nil {
+		t.Fatal("disconnect erased authentication", e)
+	}
+	run("connect", "campus")
+	run("reconnect", "campus")
+	if posts.Load() != 1 || connections.Load() != 5 {
+		t.Fatalf("pause or reconnect required another login: posts=%d connections=%d", posts.Load(), connections.Load())
+	}
+	run("status", "--watch", "--json", "--count", "2", "--interval", "250ms")
+	run("status", "--text")
+	run("profile", "show", "campus", "--json")
+	run("logs", "--tail", "10")
 	run("logout", "--via", "campus")
 	if _, e := os.Stat(state); !os.IsNotExist(e) {
 		t.Fatal("logout left authentication state on disk")

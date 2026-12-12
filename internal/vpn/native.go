@@ -54,6 +54,9 @@ func NewNativeSession(ctx context.Context, p config.Profile) (Session, error) {
 		password = options.Password
 	}
 	options, _ := ctx.Value(bootstrapKey{}).(*BootstrapOptions)
+	if options != nil && options.Fresh && state != nil {
+		state.data = nil
+	}
 	prompt := func() error {
 		if options == nil || options.PasswordPrompt == nil {
 			return ErrLoginRequired
@@ -94,7 +97,7 @@ func NewNativeSession(ctx context.Context, p config.Profile) (Session, error) {
 	}
 	session, err = create()
 	if errors.Is(err, ErrLoginRequired) {
-		if state != nil {
+		if state != nil && (options == nil || !options.Fresh) {
 			if e := state.store.Clear(); e != nil {
 				state.store.Close()
 				return nil, e
