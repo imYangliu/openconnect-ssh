@@ -7,17 +7,15 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 )
 
 func IsRunning(ctx context.Context, c config.Config) bool {
@@ -34,41 +32,31 @@ func Start(ctx context.Context, executable, configPath string, c config.Config) 
 		return nil
 	}
 	dir := filepath.Dir(c.Socket)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+	if err := privatefs.EnsureDir(dir); err != nil {
+		return fmt.Errorf("daemon runtime directory: %w", err)
 	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("daemon runtime directory must be private (0700)")
-	}
-	lock, err := os.OpenFile(c.Socket+".start.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
-	if err != nil {
-		return errors.New("cannot open daemon startup lock")
-	}
-	defer lock.Close()
-	if err := privateFile(lock); err != nil {
-		return err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	lock, err := privatefs.Lock(c.Socket + ".start.lock")
+	if errors.Is(err, privatefs.ErrBusy) {
 		return WaitReady(ctx, c, 10*time.Second)
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	if err != nil {
+		return fmt.Errorf("cannot open daemon startup lock: %w", err)
+	}
+	defer lock.Close()
 	if IsRunning(ctx, c) {
 		return nil
 	}
-	log, err := os.OpenFile(filepath.Join(dir, "service.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0600)
+	log, err := privatefs.Append(filepath.Join(dir, "service.log"))
 	if err != nil {
 		return err
 	}
 	defer log.Close()
-	if err := privateFile(log); err != nil {
-		return err
-	}
+
 	cmd := exec.Command(executable, "serve", "--config", configPath)
 	cmd.Stdin = nil
 	cmd.Stdout = log
 	cmd.Stderr = log
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	configureChild(cmd)
 	if err = cmd.Start(); err != nil {
 		return errors.New("could not start OCH service")
 	}
@@ -145,78 +133,5 @@ func Definition(goos, home, executable, configPath string) (string, []byte, erro
 		return filepath.Join(home, ".config", "systemd", "user", label+".service"), []byte(text), nil
 	default:
 		return "", nil, errors.New("automatic user service installation supports macOS and Linux")
-	}
-}
-func Install(ctx context.Context, executable, configPath string) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	path, data, err := Definition(runtime.GOOS, home, executable, configPath)
-	if err != nil {
-		return err
-	}
-	if _, err = os.Lstat(path); err == nil {
-		return errors.New("user service definition already exists; update it explicitly instead of overwriting")
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	if runtime.GOOS == "darwin" {
-		logs := filepath.Join(home, ".config", "och", "logs")
-		if err = os.MkdirAll(logs, 0700); err != nil {
-			return err
-		}
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	var commands [][]string
-	if runtime.GOOS == "darwin" {
-		commands = [][]string{{"launchctl", "bootstrap", fmt.Sprintf("gui/%d", os.Getuid()), path}}
-	} else {
-		commands = [][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "--now", Label(configPath) + ".service"}}
-	}
-	for _, args := range commands {
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-		if _, err = cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("user service registration failed; definition remains at %s", path)
-		}
-	}
-	return nil
-}
-
-func privateFile(f *os.File) error {
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || int(stat.Uid) != os.Getuid() {
-		return errors.New("service runtime files must be owned private regular files (0600)")
-	}
-	return nil
-}
-func terminate(cmd *exec.Cmd, done <-chan error) {
-	_ = cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-done:
-		return
-	case <-time.After(2 * time.Second):
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
 	}
 }

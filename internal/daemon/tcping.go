@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -103,7 +104,8 @@ func safeTCPingError(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &networkError) && networkError.Timeout() {
 		return "tcping timeout"
 	}
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	// Windows Winsock returns WSAECONNREFUSED (10061).
+	if errors.Is(err, syscall.ECONNREFUSED) || runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10061)) {
 		return "tcping connection refused"
 	}
 	category, status := vpn.LoginFailureDetails(err)

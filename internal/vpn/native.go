@@ -168,24 +168,35 @@ func newPacketSession(ctx context.Context, addresses, dns []netip.Addr, mtu int,
 			}
 		}
 	}()
-	go func() {
-		b := make([]byte, 65535)
-		sizes := make([]int, 1)
-		for {
-			_, err := device.Read([][]byte{b}, sizes, 0)
-			if err != nil {
-				fail(err)
-				return
-			}
-			// AnyConnect can reconnect while TCP retransmits a dropped packet.
-			if err = s.sendPacket(life, b[:sizes[0]]); err != nil && !errors.Is(err, oc.ErrDataChannelNotReady) {
-				fail(err)
-				return
-			}
-		}
-	}()
+	go s.readOutbound()
 	go func() { <-life.Done(); s.Close() }()
 	return s, nil
+}
+
+func (s *packetSession) readOutbound() {
+	buffers := [][]byte{make([]byte, 65535)}
+	sizes := make([]int, 1)
+	draining := false
+	for {
+		_, err := s.device.Read(buffers, sizes, 0)
+		if err != nil {
+			if s.life.Err() == nil {
+				s.invalidate(err)
+			}
+			return
+		}
+		// netstack delivers packets synchronously, sometimes while holding a
+		// TCP endpoint lock needed by device.Close. Keep consuming final ACKs
+		// until the device closes, without writing to the stopped transport.
+		if draining || s.life.Err() != nil {
+			continue
+		}
+		// AnyConnect can reconnect while TCP retransmits a dropped packet.
+		if err = s.sendPacket(s.life, buffers[0][:sizes[0]]); err != nil && !errors.Is(err, oc.ErrDataChannelNotReady) {
+			draining = true
+			s.invalidate(err)
+		}
+	}
 }
 
 func (s *packetSession) DialContext(ctx context.Context, network, address string) (net.Conn, error) {

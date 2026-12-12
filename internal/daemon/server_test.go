@@ -14,12 +14,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
@@ -113,6 +115,12 @@ func TestProxyCommandIPCRealStream(t *testing.T) {
 	if reply.Profiles["campus"] != "ready" {
 		t.Fatal(reply)
 	}
+	if runtime.GOOS == "windows" {
+		if _, err = os.Stat(c.Socket); !os.IsNotExist(err) {
+			t.Fatal("unexpected filesystem socket")
+		}
+		return
+	}
 	info, err := os.Stat(c.Socket)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
@@ -122,14 +130,14 @@ func TestIPCPipelinedPayloadPreserved(t *testing.T) {
 	address := echoTarget(t)
 	host, port, _ := net.SplitHostPort(address)
 	c, _ := startDaemon(t, config.Config{}, directFactory)
-	conn, err := net.Dial("unix", c.Socket)
+	conn, err := ipc.Dial(context.Background(), c.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
 	header, _ := json.Marshal(Request{Action: "connect", Request: routing.Request{Host: host, Port: port, Via: "campus"}})
 	conn.Write(append(append(header, '\n'), []byte("pipelined")...))
-	conn.(*net.UnixConn).CloseWrite()
+	conn.(interface{ CloseWrite() error }).CloseWrite()
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadString('\n')
 	if err != nil || line != "{}\n" {

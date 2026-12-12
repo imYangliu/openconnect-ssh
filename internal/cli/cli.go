@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -25,12 +26,14 @@ import (
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
+const version = "v0.0.3"
+
 const help = `och — native VPN sessions and SSH routing
 
+  och --version                              Show version and platform
   och setup [--server URL]                   Configure, authenticate and start
   och auth-info --server URL                 Discover public authentication methods
-  och service install --config FILE          Install a user login service
-  och serve --config FILE                    Run the shared VPN service
+` + serviceHelp + `  och serve --config FILE                    Run the shared VPN service
   och status --config FILE                   Show session and listener state
   och stop --config FILE                     Stop this service
   och login --via NAME [--remember] [--browser PATH]       Authenticate or restore a VPN
@@ -58,13 +61,19 @@ func Run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "version") {
+		fmt.Printf("och %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+		return nil
+	}
+	var action string
 	command := args[0]
 	arguments := args[1:]
 	if command == "service" {
-		if len(arguments) == 0 || arguments[0] != "install" {
-			return errors.New("use och service install --config FILE")
+		if len(arguments) == 0 || arguments[0] == "-h" || arguments[0] == "--help" {
+			fmt.Print(serviceHelp)
+			return nil
 		}
-		arguments = arguments[1:]
+		action, arguments = arguments[0], arguments[1:]
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
@@ -166,6 +175,12 @@ func Run(args []string) error {
 		}}
 		return runner.Run(ctx, setupOptions)
 	}
+	if command == "service" {
+		if flags.NArg() != 0 {
+			return errors.New("service takes no positional arguments after its subcommand")
+		}
+		return runService(ctx, action, path)
+	}
 	if command == "doctor" {
 		return runDoctor(ctx, path, doctorOptions{via: via, policy: policy, ssh: sshName, forward: forwardName, json: doctorJSON, timeout: doctorTimeout, args: flags.Args()})
 	}
@@ -216,22 +231,6 @@ func Run(args []string) error {
 			return err
 		}
 		fmt.Fprintln(os.Stdout, "VPN session stopped and saved authentication removed. Remembered browser SSO state is unchanged.")
-		return nil
-	case "service":
-		if flags.NArg() != 0 {
-			return errors.New("service install takes no positional arguments")
-		}
-		if service.IsRunning(ctx, c) {
-			return errors.New("service already running; stop it before installing a user service")
-		}
-		executable, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		if err = service.Install(ctx, executable, path); err != nil {
-			return err
-		}
-		fmt.Fprintln(os.Stdout, "User login service installed")
 		return nil
 	case "serve":
 		if flags.NArg() != 0 {

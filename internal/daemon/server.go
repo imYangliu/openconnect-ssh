@@ -4,17 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/proxy"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
@@ -46,48 +43,13 @@ type listenerBinding struct {
 }
 
 func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func(map[string]string)) error {
-	dir := filepath.Dir(c.Socket)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("socket directory must be a private directory (0700)")
-	}
-	lock, err := os.OpenFile(c.Socket+".lock", os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.New("OCH is already serving this socket")
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	if info, err := os.Lstat(c.Socket); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return errors.New("refusing to remove a non-socket at socket path")
-		}
-		probe, err := net.DialTimeout("unix", c.Socket, time.Second)
-		if err == nil {
-			probe.Close()
-			return errors.New("socket is already in use")
-		}
-		if err = os.Remove(c.Socket); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
-		return err
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	sessions := vpn.NewManager(ctx, c.Profiles, factory)
 	defer sessions.Close()
 	d := &daemon{sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
 	d.router = routing.New(c, sessions)
-	control, err := net.Listen("unix", c.Socket)
+	control, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		return err
 	}
@@ -96,11 +58,8 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 		for _, l := range d.listeners {
 			l.Close()
 		}
-		os.Remove(c.Socket)
+		release()
 	}()
-	if err = os.Chmod(c.Socket, 0600); err != nil {
-		return err
-	}
 	addresses := make(map[string]string)
 	for name, l := range c.Listeners {
 		listener, err := net.Listen("tcp", l.Listen)

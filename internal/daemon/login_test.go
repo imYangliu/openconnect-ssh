@@ -14,20 +14,23 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
 func TestLoginIPCTransfersChallengeAndCallback(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "och-login-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-login-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
 	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
-	listener, err := net.Listen("unix", c.Socket)
+	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer release()
 	defer listener.Close()
 	done := make(chan error, 1)
 	go func() {
@@ -95,16 +98,17 @@ func TestLoginIPCInstallsSharedSessionAndSanitizesFactoryErrors(t *testing.T) {
 	}
 }
 func TestLoginClientCancellationClosesExchange(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "och-login-cancel-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-login-cancel-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
 	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
-	listener, err := net.Listen("unix", c.Socket)
+	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer release()
 	defer listener.Close()
 	accepted := make(chan net.Conn, 1)
 	go func() {
@@ -142,16 +146,17 @@ func TestLoginIPCPreservesSafeFailureCategory(t *testing.T) {
 }
 
 func TestLoginPasswordUsesPrivateIPCWithoutEcho(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "och-pass-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-pass-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
 	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
-	listener, err := net.Listen("unix", c.Socket)
+	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer release()
 	defer listener.Close()
 	done := make(chan error, 1)
 	go func() {

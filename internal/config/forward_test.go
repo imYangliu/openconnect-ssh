@@ -6,14 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 )
 
 func TestNativeSSHAndForwardConfiguration(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.Home(t, home)
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	body := `socket: /tmp/och-forward-config-test.sock
-ssh:
+	body := testSocket() + `ssh:
   compute:
     address: compute.internal:22
     username: student
@@ -116,7 +117,7 @@ func TestRejectInvalidSSHProfilesAndPrivateYAMLErrors(t *testing.T) {
 		"address: host:22\n    username: user\n    key_passphrase_env: TEST",
 		"address: host:22\n    username: user\n    typo: private-fixture-secret",
 	} {
-		body := fmt.Sprintf("socket: /tmp/och-forward-config-test.sock\nssh:\n  compute:\n    %s\n", fields)
+		body := fmt.Sprintf(testSocket()+"ssh:\n  compute:\n    %s\n", fields)
 		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}

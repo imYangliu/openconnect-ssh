@@ -13,16 +13,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
 	"github.com/imyangliu/openconnect-ssh/internal/discovery"
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 	"github.com/imyangliu/openconnect-ssh/internal/service"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/sys/unix"
 )
 
 type Options struct {
@@ -93,15 +92,14 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 	if err = ensureConfigParent(path); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(path+".setup.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
-	if err != nil {
-		return errors.New("cannot open setup lock")
-	}
-	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	lock, err := privatefs.Lock(path + ".setup.lock")
+	if errors.Is(err, privatefs.ErrBusy) {
 		return errors.New("another setup is editing this configuration")
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	if err != nil {
+		return errors.New("cannot open private setup lock")
+	}
+	defer lock.Close()
 	original, err := os.ReadFile(path)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -609,7 +607,7 @@ func setNode(parent *yaml.Node, key string, value any) {
 	parent.Content = append(parent.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key, Tag: "!!str"}, &node)
 }
 func validateDraft(path string, data []byte) error {
-	f, e := os.CreateTemp(filepath.Dir(path), ".och-validate-*.yaml")
+	f, e := privatefs.Temp(filepath.Dir(path), ".och-validate-")
 	if e != nil {
 		return e
 	}
@@ -633,14 +631,12 @@ func saveConfig(path string, data, original []byte, existed bool) error {
 	return writeAtomic(path, data)
 }
 func writeAtomic(path string, data []byte) error {
-	f, e := os.CreateTemp(filepath.Dir(path), ".och-write-*")
+	f, e := privatefs.Temp(filepath.Dir(path), ".och-write-")
 	if e != nil {
 		return e
 	}
 	defer os.Remove(f.Name())
-	if e = f.Chmod(0600); e == nil {
-		_, e = f.Write(data)
-	}
+	_, e = f.Write(data)
 	if e == nil {
 		e = f.Sync()
 	}
@@ -651,37 +647,18 @@ func writeAtomic(path string, data []byte) error {
 	if e != nil {
 		return e
 	}
-	if e = os.Rename(f.Name(), path); e != nil {
-		return e
-	}
-	dir, e := os.Open(filepath.Dir(path))
-	if e == nil {
-		e = dir.Sync()
-		dir.Close()
-	}
-	return e
+	return privatefs.Replace(f.Name(), path)
 }
 
-func readLine(ctx context.Context, input io.Reader) (string, error) {
+func readStream(ctx context.Context, input io.Reader, wait func() error) (string, error) {
 	var line []byte
 	for {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if f, ok := input.(*os.File); ok {
-			descriptors := []unix.PollFd{{Fd: int32(f.Fd()), Events: unix.POLLIN}}
-			_, err := unix.Poll(descriptors, 100)
-			if errors.Is(err, unix.EINTR) {
-				continue
-			}
-			if err != nil {
+		if wait != nil {
+			if err := wait(); err != nil {
 				return "", err
-			}
-			if descriptors[0].Revents&unix.POLLIN == 0 {
-				if descriptors[0].Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
-					return "", io.EOF
-				}
-				continue
 			}
 		}
 		var b [1]byte

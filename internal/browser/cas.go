@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/net/websocket"
@@ -50,27 +49,33 @@ func OpenCAS(ctx context.Context, loginURL string, options Options) (string, err
 	if err := os.Remove(filepath.Join(profile, "DevToolsActivePort")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", errors.New("cannot reset the OCH browser debugger state")
 	}
-	cmd := exec.Command(executable,
-		"--user-data-dir="+profile,
-		"--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
-		"--remote-allow-origins="+debuggerOrigin,
-		"--no-first-run", "--no-default-browser-check", "--disable-background-mode",
-		"--new-window", "about:blank")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Env = browserEnvironment()
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	if err = cmd.Start(); err != nil {
-		return "", errors.New("cannot start CAS browser")
+	cmd := browserCommand(executable, profile)
+	done, stop, err := startBrowser(cmd)
+	if err != nil {
+		return "", errors.New("cannot start isolated CAS browser")
 	}
-	done := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(done) }()
-	defer stopBrowser(cmd, done)
+	defer stop()
 	startup, stopStartup := context.WithTimeout(ctx, 15*time.Second)
 	port, err := waitDebugger(startup, profile, done)
 	stopStartup()
 	if err != nil {
 		return "", err
 	}
+	return loginTarget(ctx, port, loginURL, gateway, domain)
+}
+
+func browserCommand(executable, profile string) *exec.Cmd {
+	cmd := exec.Command(executable,
+		"--user-data-dir="+profile,
+		"--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+		"--remote-allow-origins="+debuggerOrigin,
+		"--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+		"--disable-background-networking", "--disable-sync", "--new-window", "about:blank")
+	cmd.Env = browserEnvironment()
+	return cmd
+}
+
+func loginTarget(ctx context.Context, port int, loginURL string, gateway *url.URL, domain string) (string, error) {
 	endpoint, err := createTarget(ctx, port)
 	if err != nil {
 		return "", err
@@ -143,6 +148,9 @@ func findExecutable(explicit string) (string, error) {
 		return p, nil
 	}
 	var candidates []string
+	if runtime.GOOS == "windows" {
+		candidates = windowsCandidates()
+	}
 	if runtime.GOOS == "darwin" {
 		candidates = []string{
 			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -150,7 +158,9 @@ func findExecutable(explicit string) (string, error) {
 			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 		}
 	}
-	candidates = append(candidates, "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")
+	if runtime.GOOS != "windows" {
+		candidates = append(candidates, "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")
+	}
 	for _, candidate := range candidates {
 		if p, err := exec.LookPath(candidate); err == nil {
 			return p, nil
@@ -159,37 +169,34 @@ func findExecutable(explicit string) (string, error) {
 	return "", errors.New("Chrome, Chromium or Edge is required for CAS login; select it with --browser PATH")
 }
 
+func windowsCandidates() []string {
+	var paths []string
+	for _, relative := range []string{"Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe", "Chromium/Application/chrome.exe"} {
+		for _, key := range []string{"ProgramFiles(x86)", "ProgramFiles", "ProgramW6432", "LOCALAPPDATA"} {
+			if root := os.Getenv(key); filepath.IsAbs(root) {
+				paths = append(paths, filepath.Join(root, filepath.FromSlash(relative)))
+			}
+		}
+	}
+	return paths
+}
 func browserEnvironment() []string {
 	var env []string
 	for _, item := range os.Environ() {
 		key, _, _ := strings.Cut(item, "=")
+		if runtime.GOOS == "windows" {
+			switch strings.ToUpper(key) {
+			case "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMSPEC", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS":
+				env = append(env, item)
+			}
+			continue
+		}
 		if key == "HOME" || key == "PATH" || key == "TMPDIR" || key == "LANG" || strings.HasPrefix(key, "LC_") ||
 			key == "DISPLAY" || key == "WAYLAND_DISPLAY" || key == "XDG_RUNTIME_DIR" || key == "DBUS_SESSION_BUS_ADDRESS" {
 			env = append(env, item)
 		}
 	}
 	return env
-}
-
-func stopBrowser(cmd *exec.Cmd, done <-chan struct{}) {
-	// Let Browser.close flush persistent cookies before terminating the owned process group.
-	select {
-	case <-done:
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		return
-	case <-time.After(time.Second):
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-		}
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
 func waitDebugger(ctx context.Context, profile string, done <-chan struct{}) (int, error) {
@@ -199,7 +206,7 @@ func waitDebugger(ctx context.Context, profile string, done <-chan struct{}) (in
 		b, err := os.ReadFile(filepath.Join(profile, "DevToolsActivePort"))
 		if err == nil {
 			line, _, _ := strings.Cut(string(b), "\n")
-			port, err := strconv.Atoi(line)
+			port, err := strconv.Atoi(strings.TrimSpace(line))
 			if err == nil && port > 0 && port <= 65535 {
 				return port, nil
 			}

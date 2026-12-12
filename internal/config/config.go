@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -53,13 +54,29 @@ type Config struct {
 }
 
 func DefaultPath() string {
-	return filepath.Join(os.Getenv("HOME"), ".config", "och", "config.yaml")
+	home, _ := os.UserHomeDir()
+	return filepath.Join(UserDir(home), "config.yaml")
+}
+
+// UserDir keeps Windows DPAPI data in the local (non-roaming) user profile.
+func UserDir(home string) string {
+	if runtime.GOOS == "windows" {
+		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) && strings.EqualFold(home, os.Getenv("USERPROFILE")) {
+			return filepath.Join(local, "och")
+		}
+		return filepath.Join(home, "AppData", "Local", "och")
+	}
+	return filepath.Join(home, ".config", "och")
 }
 
 func ManagedAuthStatePath(home, name string, p Profile) string {
 	identity := strings.Join([]string{name, p.Protocol, p.Server, p.LoginDomain, p.AuthType, p.AuthGroup, p.Username}, "\x00")
 	key := sha256.Sum256([]byte(identity))
-	return filepath.Join(home, ".config", "och", "auth", fmt.Sprintf("%x.json", key[:16]))
+	extension := ".json"
+	if runtime.GOOS == "windows" {
+		extension = ".dpapi"
+	}
+	return filepath.Join(UserDir(home), "auth", fmt.Sprintf("%x%s", key[:16], extension))
 }
 
 func Load(path string) (Config, error) {
@@ -89,7 +106,7 @@ func Load(path string) (Config, error) {
 	if !filepath.IsAbs(c.Socket) {
 		return c, errors.New("socket must be an absolute path")
 	}
-	if len(c.Socket) > 100 {
+	if runtime.GOOS != "windows" && len(c.Socket) > 100 {
 		return c, errors.New("socket path is too long; configure a shorter absolute path")
 	}
 	for name, p := range c.Profiles {

@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -188,11 +187,9 @@ func TestTargetRejectsForeignDebuggerEndpoint(t *testing.T) {
 func TestBrowserCancellationRemovesPrivateProfile(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("TMPDIR", root)
-	executable := filepath.Join(root, "fixture-browser")
-	// A dedicated fixture process never starts a real browser or touches a profile.
-	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexec sleep 30\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("TEMP", root)
+	t.Setenv("TMP", root)
+	executable := fixtureBrowser(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	_, err := OpenCAS(ctx, "https://vpn.example/passport/v1/public/casLogin?sfDomain=campus", Options{Executable: executable})

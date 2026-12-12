@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
@@ -103,7 +104,7 @@ func Login(ctx context.Context, c config.Config, via string, options vpn.Bootstr
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.Socket)
+	conn, err := ipc.Dial(ctx, c.Socket)
 	if err != nil {
 		return errors.New("OCH service unavailable; start och serve before login")
 	}

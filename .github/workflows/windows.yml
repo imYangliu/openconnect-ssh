@@ -1,0 +1,52 @@
+name: Windows CLI
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ci
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build, vet, run isolated tests and package Windows x64
+        env:
+          OCH_TEST_BROWSERS: '1'
+          OCH_TEST_SCHEDULER: '1'
+          OCH_PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./scripts/build-windows.ps1 -Check -Package -Version $env:OCH_PACKAGE_VERSION
+      - name: Verify bundled sources without a module proxy
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: |
+          $archive = Get-Item dist/*.zip
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath build/verify
+          $source = (Get-Item build/verify/*/source).FullName
+          & "$source/scripts/build-windows.ps1"
+          $built = (Get-FileHash "$source/../bin/och.exe").Hash
+          if ((Get-FileHash "$source/build/bin/och.exe").Hash -ne $built) {
+            throw 'Offline rebuild differs from packaged binary'
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-cli
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.sha256

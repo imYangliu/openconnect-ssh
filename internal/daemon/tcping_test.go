@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
 
@@ -166,7 +168,7 @@ func TestTCPingTimeoutCancelDisconnectAndLateConnection(t *testing.T) {
 			c, _ := startDaemon(t, config.Config{}, func(context.Context, config.Profile) (vpn.Session, error) { return session, nil })
 			request := Request{Action: "tcping", Timeout: time.Second, Request: routing.Request{Via: "campus", Host: "example.test", Port: "443"}}
 			if mode == "disconnect" || mode == "late success" {
-				conn, err := net.Dial("unix", c.Socket)
+				conn, err := ipc.Dial(context.Background(), c.Socket)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -287,16 +289,17 @@ func TestTCPingRejectsOldAndMalformedProtocol(t *testing.T) {
 		`{"tcping_version":1,"tcping":{"address":"example.test:443","duration":-1}}`,
 		`{"tcping_version":1,"tcping":{"address":"example.test:443","duration":2000000000}}`,
 	} {
-		dir, err := os.MkdirTemp("/tmp", "och-tcping-old-")
+		dir, err := os.MkdirTemp(testutil.TempRoot(), "och-tcping-old-")
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer os.RemoveAll(dir)
 		path := filepath.Join(dir, "s")
-		listener, err := net.Listen("unix", path)
+		listener, release, err := ipc.Listen(path)
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer release()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)

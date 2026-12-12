@@ -4,7 +4,9 @@
 
 ## 1. 安装 CLI
 
-在仓库根目录执行：
+Windows 用户请先阅读 [Windows 指南](windows.md)。在发布包中运行 `.\bin\och.exe setup`，或在源码目录执行 `.\scripts\build-windows.ps1` 后运行 `.\build\bin\och.exe setup`。下文的 `och` 可替换为对应的程序路径。
+
+macOS 和 Linux 用户在仓库根目录执行以下命令。
 
 ```bash
 bash install.sh --prefix "$HOME/.local"
@@ -35,9 +37,11 @@ och setup --server https://vpn.example.com
 3. 完成认证。密码在终端隐藏输入，CAS 在专用浏览器中完成。不会把密码写进配置或认证缓存。
 4. 对系统不信任的私有通道证书显示指纹，要求明确确认。仅在 OCH 中固定批准的证书，不修改系统信任。认证状态先保存，因此拒绝证书或后续连接失败不必重新做一次 CAS。
 5. 保存 YAML，启动服务，并检查新后台进程是否成功恢复认证状态。仅监听就绪不会被报告为 VPN 已就绪。
-6. 可选择注册 macOS launchd/Linux systemd 用户服务，并添加 SSH 别名。SSH 写入使用独立文件，保留原配置；已存在的别名不会被覆盖。
+6. 可选择注册 Windows 登录任务、macOS launchd 或 Linux systemd 用户服务，并添加 SSH 别名。SSH 写入使用独立文件，保留原配置；已存在的别名不会被覆盖。
 
-默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专用浏览器状态默认位于用户私有的 `~/.config/och/auth/` 与 `~/.config/och/browser/`，即使 `--config` 指向源码仓库，也不会把默认认证缓存写进仓库。
+Windows 默认目录为 `%LOCALAPPDATA%\och`，对应的文件是 `config.yaml`。登录任务可用 `och service install`、`och service status` 和 `och service uninstall` 管理。使用 `och service start` 或 `och service restart` 在后台启动或重启。
+
+macOS 和 Linux 默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专用浏览器状态默认位于用户私有的 `~/.config/och/auth/` 与 `~/.config/och/browser/`，即使 `--config` 指向源码仓库，也不会把默认认证缓存写进仓库。
 
 服务已运行时，向导拒绝修改它的配置，避免中断现有连接。确实要修改时，先停止对应服务，再运行向导；替换已有配置需要确认。若用户服务定义已存在，向导不会覆盖它，可在保存后通过原来的服务管理器重启。
 
@@ -73,9 +77,9 @@ och logout --via campus
 
 ### 认证状态如何保存
 
-缓存保存会话 cookie、设备标识等可复用认证数据，不保存账号密码或一次性 CAS 回调链接。文件权限为 `0600`，父目录为当前用户私有的 `0700`，并绑定网关、协议、认证域、账号/认证组配置。采用独占锁与原子写入，避免多个进程或旧刷新任务覆盖状态。
+缓存保存会话 cookie、设备标识等可复用认证数据，不保存账号密码或一次性 CAS 回调链接。Windows 使用当前用户的 DPAPI 和私有 ACL。Unix 文件权限为 `0600`，父目录为当前用户私有的 `0700`。缓存绑定网关、协议、认证域、账号/认证组配置。采用独占锁与原子写入，避免多个进程或旧刷新任务覆盖状态。
 
-这是文件权限保护，不是加密保险箱。不要共享或提交认证缓存。损坏、归属不匹配或权限过宽的缓存会被拒绝；临时网络失败不会直接删除有效状态。
+不要共享或提交认证缓存。损坏、归属不匹配或权限过宽的缓存会被拒绝；临时网络失败不会直接删除有效状态。
 
 ### 手动配置与脚本化使用
 
@@ -229,6 +233,10 @@ och stop
 | `failed` | 初始化或会话失败，后续请求在冷却期结束后可重新初始化。 |
 
 `stop` 关闭本服务的监听、连接和 VPN 会话。前台运行时也可按 Ctrl-C。关闭服务会中断所有共享连接，不能恢复已经断开的 SSH 会话。
+
+### Windows 登录任务
+
+用 `och service install` 注册当前用户的登录任务，并在本次会话启动后台。使用 `och service status` 查看注册和运行状态。移动程序前先 `och service uninstall`，再 `och stop`。详细操作见 [Windows 指南](windows.md)。
 
 ### 已由 macOS launchd 托管
 

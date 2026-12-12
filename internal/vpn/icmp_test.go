@@ -28,7 +28,8 @@ func TestNativePingUsesRealRemoteEcho(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if result.Address != b.addresses[0].String() || result.Sequence != seq || result.Bytes != 32 || result.RTT <= 0 {
+				// An in-memory reply can finish within a single Windows clock tick.
+				if result.Address != b.addresses[0].String() || result.Sequence != seq || result.Bytes != 32 || result.RTT < 0 {
 					t.Fatalf("unexpected real Echo result: %+v", result)
 				}
 			}

@@ -16,10 +16,12 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 )
 
 func TestTCPingCLICompiled(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "och")
+	binary := filepath.Join(t.TempDir(), "och.exe")
 	if output, err := exec.Command("go", "build", "-o", binary, "../../cmd/och").CombinedOutput(); err != nil {
 		t.Fatalf("build CLI %v\n%s", err, output)
 	}
@@ -31,7 +33,7 @@ func TestTCPingCLICompiled(t *testing.T) {
 				cmd.Env = append(cmd.Env, entry)
 			}
 		}
-		cmd.Env = append(cmd.Env, "HOME="+home)
+		cmd.Env = append(cmd.Env, "HOME="+home, "USERPROFILE="+home, "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
 		return cmd
 	}
 	t.Run("defaults make four real TCP connections without bytes", func(t *testing.T) {
@@ -114,6 +116,7 @@ func TestTCPingCLICompiled(t *testing.T) {
 		}
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
+		testutil.PrepareInterrupt(cmd)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +142,7 @@ func TestTCPingCLICompiled(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatal("no first connection")
 		}
-		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		if err := testutil.Interrupt(cmd); err != nil {
 			t.Fatal(err)
 		}
 		select {

@@ -5,6 +5,9 @@ on:
   pull_request:
 
 jobs:
+  check-windows:
+    uses: ./.github/workflows/windows.yml
+
   check-linux:
     runs-on: ubuntu-latest
 

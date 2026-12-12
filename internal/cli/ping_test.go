@@ -16,6 +16,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
@@ -61,7 +62,7 @@ func cliEchoPing(ctx context.Context, network, address string) (net.Conn, error)
 
 func cliPingConfig(t *testing.T, dial func(context.Context, string, string) (net.Conn, error)) (config.Config, string) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "och-cli-ping-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-cli-ping-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func cliPingConfig(t *testing.T, dial func(context.Context, string, string) (net
 }
 
 func TestPingCLICompiled(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "och")
+	binary := filepath.Join(t.TempDir(), "och.exe")
 	build := exec.Command("go", "build", "-o", binary, "../../cmd/och")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
@@ -112,7 +113,7 @@ func TestPingCLICompiled(t *testing.T) {
 				cmd.Env = append(cmd.Env, entry)
 			}
 		}
-		cmd.Env = append(cmd.Env, "HOME="+home)
+		cmd.Env = append(cmd.Env, "HOME="+home, "USERPROFILE="+home, "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
 		return cmd
 	}
 	t.Run("default four real replies", func(t *testing.T) {
@@ -175,6 +176,7 @@ func TestPingCLICompiled(t *testing.T) {
 		}
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
+		testutil.PrepareInterrupt(cmd)
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -204,7 +206,7 @@ func TestPingCLICompiled(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatal("compiled CLI did not print first reply")
 		}
-		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		if err := testutil.Interrupt(cmd); err != nil {
 			t.Fatal(err)
 		}
 		select {

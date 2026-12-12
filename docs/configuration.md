@@ -1,12 +1,16 @@
 # 原生 OCH 配置
 
-命令通过 `--config FILE` 选择 YAML，默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
+命令通过 `--config FILE` 选择 YAML，Windows 默认 `%LOCALAPPDATA%\och\config.yaml`，macOS 和 Linux 默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
 
 ## socket
 
-顶层 `socket` 指定 Unix socket 的绝对路径。省略时使用配置目录下的 `run/och.sock`。路径需足够短以满足 Unix socket 限制；配置目录与运行目录只供当前用户使用。所有客户端必须指向同一个配置文件和 socket。
+Windows 使用命名管道，按当前用户 SID 和规范化后的 `socket` 路径区分。路径仅作为标识并确定后台运行目录，不会创建 Unix socket 文件。建议省略此字段。
+
+在 macOS 和 Linux 上，顶层 `socket` 指定 Unix socket 的绝对路径。省略时使用配置目录下的 `run/och.sock`。路径需足够短以满足 Unix socket 限制；配置目录与运行目录只供当前用户使用。所有客户端必须指向同一个配置文件和 socket。
 
 ## profiles
+
+Windows 将下文的 `~/.config/och/` 替换为 `%LOCALAPPDATA%\och\`。`auth_state_file: auto` 生成 `.dpapi` 文件，显式指定的状态文件也使用当前用户的 DPAPI。认证目录须位于本地私有目录。Windows 路径推荐使用单引号或正斜杠。
 
 每个 `profiles.NAME` 是一个独立 VPN 配置。同一份 YAML 可以包含 AnyConnect 和 aTrust 配置。一个后台按名称管理各自的会话。名称 `direct` 保留给直连。
 
@@ -77,7 +81,7 @@ policies:
 
 有效缓存会在新进程的首次连接时恢复。明确失效时需要重新登录；网络故障不会直接清除缓存。`och logout --via NAME` 关闭该配置的连接并清理其缓存，不影响其他配置。
 
-不要将认证状态文件放进源码仓库。文件权限保护不等于加密，缓存中的 cookie 属于敏感认证数据。向导默认把状态放在用户私有目录，而不是 YAML 所在目录。
+不要将认证状态文件放进源码仓库。Windows 使用 DPAPI，Unix 使用文件权限保护。两种平台的 cookie 都属于敏感认证数据。向导默认把状态放在用户私有目录，而不是 YAML 所在目录。
 
 ## ssh 与 forwards
 
@@ -122,7 +126,7 @@ forwards:
 | `password_env` | 可选 SSH 密码的环境变量名；指定变量必须非空。不保存明文密码。 |
 | `key_passphrase_env` | 加密私钥口令的环境变量名，要求设置 `identity_file`，指定变量必须非空。 |
 
-密钥和 known_hosts 路径必须是绝对路径或以 `~/` 开头。`~/` 使用运行命令的用户 HOME 展开，不执行 shell、环境变量或 OpenSSH token 替换。SSH agent 通过当前命令的 `SSH_AUTH_SOCK` 使用。认证过程在前台进程中完成，未将 SSH 私钥或密码发送到 VPN 后台。SSH 握手使用配置的服务器名称和端口检查 known_hosts，即使其底层连接通过 Unix socket 传输。
+密钥和 known_hosts 路径必须是绝对路径或以 `~/` 开头。`~/` 使用运行命令的用户主目录展开，Windows 也接受 `~\`，不执行 shell、环境变量或 OpenSSH token 替换。SSH agent 通过当前命令的 `SSH_AUTH_SOCK` 使用。Windows 支持本地 agent 命名管道，未设置该变量、私钥和密码认证时会尝试 Windows OpenSSH 默认管道。认证过程在前台进程中完成，未将 SSH 私钥或密码发送到 VPN 后台。SSH 握手使用配置的服务器名称和端口检查 known_hosts，即使底层连接通过 Unix socket 或 Windows 命名管道传输。
 
 每个 `forwards.NAME` 的字段：
 

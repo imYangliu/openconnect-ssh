@@ -9,6 +9,13 @@ permissions:
   contents: write
 
 jobs:
+  windows-cli:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ github.ref_name }}
+    permissions:
+      contents: read
+
   linux-cli:
     name: Linux CLI
     runs-on: ubuntu-latest
@@ -93,13 +100,14 @@ jobs:
     needs:
       - linux-cli
       - macos
+      - windows-cli
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

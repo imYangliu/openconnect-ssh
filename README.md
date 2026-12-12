@@ -2,7 +2,7 @@
 
 OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/HTTP 混合代理。它面向通过 SSH 访问校内服务器的场景，也可以作为 sing-box 等应用的 VPN 代理出口。
 
-**当前版本为 `v0.0.2`。** 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
+**当前源码版本为 `v0.0.3`。** 新增 Windows x64 原生支持。 支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。
 
 ## 为什么做 OCH
 
@@ -17,6 +17,19 @@ OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/
 - **VPN 网络探测**：`och ping --via NAME IP_OR_DOMAIN` 发送 ICMP Echo，`och tcping --via NAME HOST PORT` 检查 TCP 建连；支持次数、间隔、超时和统计。
 
 ## 快速开始
+
+### Windows x64
+
+在已解压的 Windows 包中，打开 PowerShell 并运行 `.\bin\och.exe setup`。从源码构建请先安装 Go 1.25.6 或更新版本，执行以下命令。
+
+```powershell
+.\scripts\build-windows.ps1
+.\build\bin\och.exe setup
+```
+
+支持用户范围的 DPAPI 状态保存、独立 Edge / Chrome 登录、按用户注册登录任务和 Windows OpenSSH 配置。[Windows 使用与验收说明](docs/windows.md)包含升级、后台管理、离线构建和故障排查步骤。
+
+### macOS 和 Linux
 
 在 macOS 或 Linux 上准备 Go 1.25.6 或更新版本、make，以及 VPN 账号。运行以下命令安装到用户目录：
 
@@ -46,6 +59,7 @@ och setup
 | --- | --- |
 | AnyConnect | 已用一套实际校园配置验证认证、SSH 登录、固定/自动分流、SOCKS5 和 HTTP CONNECT。 |
 | aTrust | 已用一套校园 CAS 配置验证原生会话、SSH 登录、SOCKS5 和 HTTP CONNECT；该环境使用用户确认的精确通道证书固定。 |
+| Windows | x64 原生版使用命名管道。已通过隔离的 AnyConnect、aTrust 状态恢复、浏览器 CAS 和 Windows OpenSSH 测试。实际校园网和登录触发仍待验收。 |
 | macOS | 已在 Apple Silicon 上运行和验证。 |
 | Linux | amd64 交叉编译通过；真实部署需单独验收。 |
 | 认证 | 支持已实现的密码认证流程；AnyConnect 可传入已认证 cookie；aTrust CAS 可用 `och login` 交互登录。其他 MFA/扫码方式未完整支持。 |
@@ -68,6 +82,6 @@ och setup
 
 ## 开发与许可
 
-运行 `make check` 完成构建、vet、Go 测试及隔离集成检查，不需要真实 VPN 凭据。贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+Windows 在 PowerShell 中运行 `.\scripts\build-windows.ps1 -Check`，Linux 和 macOS 运行 `make check`，完成构建、vet、Go 测试及隔离集成检查，不需要真实 VPN 凭据。贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 OCH 原始代码保留 MIT 许可，原生 VPN 依赖包含 GPL/AGPL 代码，组合二进制不能标为仅 MIT。依赖来源与分发材料见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 )
 
 var sshName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
@@ -20,7 +23,11 @@ func (r *Runner) ssh(configPath, via string) error {
 	if e != nil {
 		return e
 	}
-	user, e := r.ask("SSH username", os.Getenv("USER"))
+	fallback := os.Getenv("USER")
+	if runtime.GOOS == "windows" {
+		fallback = os.Getenv("USERNAME")
+	}
+	user, e := r.ask("SSH username", fallback)
 	if e != nil {
 		return e
 	}
@@ -50,12 +57,18 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 	if e != nil || n < 1 || n > 65535 {
 		return errors.New("invalid SSH port")
 	}
-	if !filepath.IsAbs(executable) || !filepath.IsAbs(configPath) || strings.ContainsAny(executable+configPath, "\r\n\x00") {
+	if !filepath.IsAbs(home) || !filepath.IsAbs(executable) || !filepath.IsAbs(configPath) || strings.ContainsAny(home+executable+configPath, "\r\n\x00") {
 		return errors.New("SSH ProxyCommand requires absolute single-line paths")
+	}
+	if runtime.GOOS == "windows" && (strings.Contains(home+executable+configPath, "\"") || !filepath.IsLocal(strings.SplitN(alias, ".", 2)[0]) || !filepath.IsLocal(alias+".config")) {
+		return errors.New("invalid Windows SSH alias or path")
 	}
 	dir := filepath.Join(home, ".ssh")
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		return e
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("SSH directory must not be a symlink")
 	}
 	main := filepath.Join(dir, "config")
 	if i, e := os.Lstat(main); e == nil && !i.Mode().IsRegular() {
@@ -68,10 +81,25 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 	if e != nil && !os.IsNotExist(e) {
 		return e
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "och.d", "*.config"))
+	managed := filepath.Join(dir, "och.d")
+	if i, e := os.Lstat(managed); e == nil && (!i.IsDir() || i.Mode()&os.ModeSymlink != 0) {
+		return errors.New("SSH managed directory must not be a symlink")
+	} else if e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	entries, err := os.ReadDir(managed)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	contents := [][]byte{old}
-	for _, p := range files {
-		b, e := os.ReadFile(p)
+	for _, entry := range entries {
+		if !strings.EqualFold(filepath.Ext(entry.Name()), ".config") {
+			continue
+		}
+		if !entry.Type().IsRegular() {
+			return errors.New("SSH alias file must be a regular file")
+		}
+		b, e := os.ReadFile(filepath.Join(managed, entry.Name()))
 		if e != nil {
 			return e
 		}
@@ -79,27 +107,27 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 	}
 	for _, b := range contents {
 		for _, line := range strings.Split(string(b), "\n") {
-			fields := strings.Fields(line)
+			fields := strings.Fields(strings.Replace(strings.TrimPrefix(line, "\ufeff"), "=", " ", 1))
 			if len(fields) > 1 && strings.EqualFold(fields[0], "Host") {
 				for _, h := range fields[1:] {
-					if h == alias {
+					if strings.HasPrefix(h, "#") {
+						break
+					}
+					if strings.EqualFold(strings.Trim(h, "\"'"), alias) {
 						return errors.New("SSH alias already exists; choose another alias or edit it explicitly")
 					}
 				}
 			}
 		}
 	}
-	managed := filepath.Join(dir, "och.d")
-	if i, e := os.Lstat(managed); e == nil && (!i.IsDir() || i.Mode()&os.ModeSymlink != 0) {
-		return errors.New("SSH managed directory must not be a symlink")
-	} else if e != nil && !os.IsNotExist(e) {
-		return e
-	}
 	if e = os.MkdirAll(managed, 0700); e != nil {
 		return e
 	}
 	quote := func(s string) string {
 		s = strings.ReplaceAll(s, "%", "%%")
+		if runtime.GOOS == "windows" {
+			return "\"" + filepath.ToSlash(s) + "\""
+		}
 		return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 	}
 	text := fmt.Sprintf("Host %s\n  HostName %s\n  User %s\n  Port %d\n  ProxyCommand %s proxy-command --config %s --via %s %%h %%p\n", alias, host, user, n, quote(executable), quote(configPath), via)
@@ -110,18 +138,18 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 	if e = writeNewAtomic(path, []byte(text)); e != nil {
 		return e
 	}
-	const include = "Include ~/.ssh/och.d/*.config"
+	include := sshInclude(home)
 	// The include must precede existing Host/Match sections for all new aliases.
 	present := false
 	for _, line := range strings.Split(string(old), "\n") {
-		fields := strings.Fields(line)
+		fields := strings.Fields(strings.Replace(strings.TrimPrefix(line, "\ufeff"), "=", " ", 1))
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
 		if strings.EqualFold(fields[0], "Host") || strings.EqualFold(fields[0], "Match") {
 			break
 		}
-		if strings.TrimSpace(line) == include {
+		if strings.TrimSpace(line) == include || strings.TrimSpace(line) == "Include ~/.ssh/och.d/*.config" {
 			present = true
 		}
 	}
@@ -131,7 +159,11 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 			os.Remove(path)
 			return errors.New("SSH configuration changed during setup; existing edits were preserved")
 		}
-		if e = writeAtomic(main, append([]byte(include+"\n"), old...)); e != nil {
+		newline := "\n"
+		if bytes.Contains(old, []byte("\r\n")) {
+			newline = "\r\n"
+		}
+		if e = writeAtomic(main, append([]byte(include+newline), bytes.TrimPrefix(old, []byte("\xef\xbb\xbf"))...)); e != nil {
 			os.Remove(path)
 			return e
 		}
@@ -140,7 +172,7 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 }
 
 func writeNewAtomic(path string, data []byte) error {
-	f, e := os.CreateTemp(filepath.Dir(path), ".och-ssh-*")
+	f, e := privatefs.Temp(filepath.Dir(path), ".och-ssh-")
 	if e != nil {
 		return e
 	}
@@ -156,4 +188,11 @@ func writeNewAtomic(path string, data []byte) error {
 		return e
 	}
 	return os.Link(f.Name(), path)
+}
+
+func sshInclude(home string) string {
+	if runtime.GOOS == "windows" {
+		return "Include \"" + filepath.ToSlash(filepath.Join(home, ".ssh", "och.d", "*.config")) + "\""
+	}
+	return "Include ~/.ssh/och.d/*.config"
 }

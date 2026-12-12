@@ -11,3 +11,7 @@ The native implementation uses:
 The executable includes GPL/AGPL components. Preserve their notices and provide the corresponding source and build material under applicable upstream terms, including the AGPL provisions for modified network-accessible software. The repository release workflow includes this checkout's source and local third-party sources with each binary archive. The workflow also includes `go mod vendor` output in `source/vendor`, with module revisions recorded by `go.mod` and `go.sum`.
 
 The first native release, [v0.0.1](https://github.com/imYangliu/openconnect-ssh/releases/tag/v0.0.1), has been published. These notices describe the current source tree; a distributed binary corresponds to its release tag and accompanying source. The archived external-OpenConnect workflow under `legacy/` is a different implementation and does not establish the license of the native executable.
+
+## Windows support
+
+The Windows build uses [Microsoft/go-winio](https://github.com/microsoft/go-winio) for local named pipes and [go-ole](https://github.com/go-ole/go-ole) to call the Windows Task Scheduler COM API. The module versions are in go.mod. Windows packages include the patched source and dependency notices under source/vendor.

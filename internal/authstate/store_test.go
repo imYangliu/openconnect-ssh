@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 )
 
 func fixture(t *testing.T) (string, Binding) {
@@ -33,10 +36,11 @@ func TestStateSurvivesCloseAndNewOwner(t *testing.T) {
 	if e != nil || !strings.Contains(string(data), "fixture-bearer") {
 		t.Fatal("state lost", e)
 	}
-	info, _ := os.Stat(path)
-	if info.Mode().Perm() != 0600 {
-		t.Fatal("state permissions")
+	f, err := privatefs.Read(path)
+	if err != nil {
+		t.Fatal("state permissions", err)
 	}
+	f.Close()
 	if e = s.Clear(); e != nil {
 		t.Fatal(e)
 	}
@@ -73,11 +77,12 @@ func TestStateRejectsUnsafeFilesAndCorruption(t *testing.T) {
 			defer s.Close()
 			switch kind {
 			case "mode":
-				os.WriteFile(path, []byte(`{}`), 0644)
+				os.WriteFile(path, []byte("{}"), 0600)
+				testutil.Public(t, path)
 			case "symlink":
 				target := filepath.Join(filepath.Dir(path), "target")
 				os.WriteFile(target, []byte(`{}`), 0600)
-				os.Symlink(target, path)
+				testutil.Link(t, target, path)
 			case "corrupt":
 				os.WriteFile(path, []byte(`private-fixture-not-json`), 0600)
 			}
@@ -101,7 +106,7 @@ func TestStateRejectsSymlinkDirectory(t *testing.T) {
 	target := filepath.Join(dir, "real")
 	os.Mkdir(target, 0700)
 	link := filepath.Join(dir, "link")
-	os.Symlink(target, link)
+	testutil.Link(t, target, link)
 	if s, e := Open(filepath.Join(link, "state"), Binding{}); e == nil {
 		s.Close()
 		t.Fatal("symlink directory accepted")
