@@ -2,6 +2,8 @@
 
 OCH 用一个 Go 二进制提供原生 VPN 会话、SSH ProxyCommand 和 SOCKS5/HTTP 混合代理。它面向通过 SSH 访问校内服务器的场景，也可以作为 sing-box 等应用的 VPN 代理出口。
 
+另有[独立 Rust 版](rust/README.md)，包含原生客户端和后台。当前发布包仍使用 Go。查看[同机 SSH 性能对比](rust/PERFORMANCE.md)。
+
 [最新下载](https://github.com/imYangliu/openconnect-ssh/releases/latest) · [发布说明与流程](docs/releasing.md)
 
 支持 Windows x64、macOS 和 Linux。增加按配置的连接控制、自动恢复、并发隧道 DNS 和多地址切换。支持 AnyConnect 兼容协议与 aTrust，提供 VPN ping、TCP 端口探测、SOCKS5 UDP、原生端口转发和分阶段诊断。不调用外部 OpenConnect，不为连接创建系统 TUN 或修改系统路由。

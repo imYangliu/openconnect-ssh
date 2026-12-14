@@ -2,6 +2,12 @@
 
 命令通过 `--config FILE` 选择 YAML，Windows 默认 `%LOCALAPPDATA%\och\config.yaml`，macOS 和 Linux 默认 `~/.config/och/config.yaml`。此格式不兼容旧版外部 OpenConnect CLI。未知字段、重复键、空文档和多个 YAML 文档均会报错。解析错误不回显配置值。完整示例见 [examples/config.yaml](../examples/config.yaml)。修改后台使用的 VPN、代理监听或分流配置后，重启后台服务。修改 `ssh` 或 `forwards` 后，重新启动对应的 `och forward` 命令。
 
+## Rust 客户端
+
+[独立 Rust 版](../rust/README.md)支持本页的配置结构和仓库示例。Unix 下写入配置时要求目录权限为 0700、已有文件为 0600。配置命令重写 YAML 时不保留注释。配置了 `auth_state_file: auto` 时，不同配置目录下同名同身份的 VPN 可能共用缓存。并行试用时应选择不同的 profile 名称，或指定不同的绝对路径。
+
+Rust 可选的顶层字段 `default_profile` 为省略 `--via` 的登录、退出和探测命令选择 VPN。与当前 Go 主线共享文件时请省略该扩展字段。使用专用 CA 时可通过 `SSL_CERT_FILE` 提供额外的 PEM 根证书。aTrust 的 `tunnel_certificate_file` 单独固定隧道叶证书。更改信任设置后需重启对应后台。
+
 ## 不用手写 YAML 的方式
 
 `och setup GATEWAY` 和 `och add GATEWAY` 生成下文的标准 YAML，已有配置不需要迁移。快捷模式下用 `--name NAME` 和 `--listen PORT` 可覆盖自动选择。协议、登录域和认证参数来自网关发现，认证状态以及经用户明确核对的私有证书仍使用 `auto` 路径。

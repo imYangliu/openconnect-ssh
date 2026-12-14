@@ -322,6 +322,20 @@ listeners:
         lab.run('tcping', '--via', 'sdp', '--count', 1, 'host.test', 22)
         lab.run('tcping', '--via', 'sdp', '--count', 1, 'host.test', 9999, ok=False)
         assert lab.info('doctor', '--via', 'sdp', 'host.test', 22)['ok']
+        # A direct VPN listener must not start an SSH client.
+        import select
+        with sp.Popen(lab.cmd('forward', '--via', 'sdp', 0, 'host.test:22'),
+                      stderr=sp.PIPE, env=lab.env) as child:
+            try:
+                assert select.select([child.stderr], [], [], 5)[0]
+                line = child.stderr.readline().decode()
+                assert line.startswith('local 127.0.0.1:'), line
+                with socket.create_connection((LO, int(line.split(':')[-1])), timeout=5) as s:
+                    s.sendall(b'forward-test')
+                    assert s.makefile('rb').read(12) == b'forward-test'
+            finally:
+                child.terminate()
+                child.wait(5)
         n = web.connected
         web.active.shutdown(socket.SHUT_RDWR)
         for _ in range(60):
