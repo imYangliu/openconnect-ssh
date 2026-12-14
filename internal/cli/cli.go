@@ -45,6 +45,7 @@ const help = `och — native VPN sessions and SSH routing
   och status [--json|--text] [--watch]       Inspect sessions, connections and bytes
   och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
   och profile list|show|add|remove            Manage VPN profiles
+  och start|restart [--config FILE]           Start or restart the background service
   och stop --config FILE                     Stop this service
   och login [--via NAME] [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
   och tray [--config FILE]                   Launch the optional desktop menu
@@ -104,7 +105,9 @@ func Run(args []string) error {
 		command = "setup"
 	}
 	arguments := args[1:]
-	if command == "service" {
+	if command == "start" || command == "restart" {
+		action, command = command, "service"
+	} else if command == "service" {
 		if len(arguments) == 0 || arguments[0] == "-h" || arguments[0] == "--help" {
 			fmt.Print(serviceHelp)
 			return nil

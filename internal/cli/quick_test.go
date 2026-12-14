@@ -142,3 +142,11 @@ func TestCommandsRejectAmbiguousOrEmptyProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceAliases(t *testing.T) {
+	for _, action := range []string{"start", "restart"} {
+		if err := Run([]string{action, "extra"}); err == nil || !strings.Contains(err.Error(), "service takes no positional arguments") {
+			t.Fatal(action, err)
+		}
+	}
+}

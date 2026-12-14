@@ -290,12 +290,14 @@ och tcping --via campus --count 8 --interval 1s --timeout 3s 10.0.0.1 443
 
 ## 管理服务
 
+`och start` 和 `och restart` 分别等同于 `och service start` 和 `och service restart`，都接受 `--config FILE`。重启会断开共享连接。macOS 和 Linux 上，重启会等待原后台释放服务锁。
+
 ```bash
 och status
 och stop
 ```
 
-`status` 返回 JSON，包含监听地址和配置状态：
+`status --json` 返回 JSON，包含监听地址和配置状态：
 
 | 状态 | 含义 |
 | --- | --- |

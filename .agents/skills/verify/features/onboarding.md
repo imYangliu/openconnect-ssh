@@ -7,6 +7,7 @@
 - `discover` 已实现；aTrust 公开认证方式和基本 AnyConnect XML/认证组发现，未知协议不冒充已识别。
 - `setup` 已实现；配置合并、证书明确确认、私有缓存路径、启动后认证恢复验证。
 - `setup-ssh` 已实现；用户选择后写独立 SSH 文件，保留已有配置，拒绝覆盖已有明确别名。
+- `och start` 和 `och restart` 复用用户服务。Unix 上的 `TestStopRequiresServingLockRelease` 覆盖套接字关闭后仍在清理的情况。
 - `restart-auth` 已实现；有效 native cookie/state 跨进程恢复；过期后需显式登录。
 - `secret-input` 已实现；密码不回显、Unicode 退格、取消与终端恢复。
 

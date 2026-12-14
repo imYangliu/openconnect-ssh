@@ -7,8 +7,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -142,24 +144,56 @@ func Definition(goos, home, executable, configPath string) (string, []byte, erro
 }
 
 func Stop(ctx context.Context, c config.Config) error {
-	if !IsRunning(ctx, c) {
-		return ctx.Err()
-	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	conn, _, err := daemon.RequestControl(ctx, c, daemon.Request{Action: "stop"})
-	if err != nil {
-		return err
+	running := IsRunning(ctx, c)
+	if running {
+		conn, _, err := daemon.RequestControl(ctx, c, daemon.Request{Action: "stop"})
+		if err != nil {
+			return err
+		}
+		conn.Close()
 	}
-	conn.Close()
-	for IsRunning(ctx, c) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("waiting for OCH shutdown: %w", err)
+		}
+		if !running {
+			released, err := servingLockReleased(c.Socket)
+			if released || err != nil {
+				return err
+			}
+		}
 		select {
 		case <-ctx.Done():
-			return errors.New("OCH is still shutting down")
+			return fmt.Errorf("waiting for OCH shutdown: %w", ctx.Err())
 		case <-time.After(50 * time.Millisecond):
+			running = IsRunning(ctx, c)
 		}
 	}
-	return ctx.Err()
+}
+
+// Unix listeners close before sessions finish draining. The lock stays held
+// through cleanup even if another client already requested the shutdown.
+func servingLockReleased(socket string) (bool, error) {
+	if runtime.GOOS == "windows" { // The exclusive named pipe has no serving lock.
+		return true, nil
+	}
+	path := socket + ".lock"
+	if _, err := os.Lstat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return true, nil
+		}
+		return false, err
+	}
+	lock, err := privatefs.Lock(path)
+	if errors.Is(err, privatefs.ErrBusy) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("checking OCH serving lock: %w", err)
+	}
+	return true, lock.Close()
 }
 
 func Restart(ctx context.Context, exe, path string, c config.Config) error {

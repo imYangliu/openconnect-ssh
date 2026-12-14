@@ -16,6 +16,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
 	"github.com/imyangliu/openconnect-ssh/internal/testutil"
 	"github.com/imyangliu/openconnect-ssh/internal/vpn"
 )
@@ -125,6 +126,39 @@ func TestStartRejectsPublicRuntimeFile(t *testing.T) {
 	testutil.Public(t, c.Socket+".start.lock")
 	err = Start(context.Background(), "/does/not/exist", "/does/not/exist", c)
 	if err == nil || !strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
+}
+
+func TestStopRequiresServingLockRelease(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses named pipes")
+	}
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-drain-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	lock, err := privatefs.Lock(c.Socket + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if lock != nil {
+			lock.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
+	defer cancel()
+	if err := Stop(ctx, c); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("wait returned before daemon released its lock: %v", err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lock = nil
+	if err := Stop(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
 }
