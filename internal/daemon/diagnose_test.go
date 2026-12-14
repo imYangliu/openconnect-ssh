@@ -172,3 +172,41 @@ func TestDiagnoseRejectsOldOrEmptyProtocol(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnoseClientExitCancelsTarget(t *testing.T) {
+	started, stopped := make(chan struct{}), make(chan struct{})
+	c, _ := startDaemon(t, config.Config{}, func(context.Context, config.Profile) (vpn.Session, error) {
+		return &testSession{dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			close(started)
+			<-ctx.Done()
+			close(stopped)
+			return nil, ctx.Err()
+		}}, nil
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Diagnose(ctx, c, routing.Request{Via: "campus", Host: "192.0.2.1", Port: "22"})
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no diagnostic dial")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("diagnostic client hung")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("diagnostic target outlived client")
+	}
+}

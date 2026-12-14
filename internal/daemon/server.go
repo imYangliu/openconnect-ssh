@@ -149,7 +149,11 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 	case "ping":
 		d.handlePing(ctx, conn, reader, request)
 	case "diagnose":
-		result := d.diagnose(ctx, request)
+		// A diagnostic exchange has no payload after the request.
+		probeCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() { reader.ReadByte(); cancel() }()
+		result := d.diagnose(probeCtx, request)
 		json.NewEncoder(conn).Encode(Reply{Diagnostic: &result})
 	case "login":
 		d.handleLogin(ctx, conn, reader, request.Via, request.Fresh)

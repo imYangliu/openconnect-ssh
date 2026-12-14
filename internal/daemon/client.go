@@ -21,18 +21,16 @@ func RequestControl(ctx context.Context, c config.Config, request Request) (net.
 	if err != nil {
 		return nil, reply, fmt.Errorf("OCH service unavailable; run och serve --config <path>: %w", err)
 	}
-	handshakeDone := make(chan struct{})
-	defer close(handshakeDone)
-	go func() {
-		select {
-		case <-ctx.Done():
-			conn.Close()
-		case <-handshakeDone:
-		}
-	}()
+	// Cancellation belongs to setup only. Disarm it before handing an
+	// established stream (including any buffered payload) to the caller.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	conn.SetDeadline(time.Now().Add(65 * time.Second))
 	if err = json.NewEncoder(conn).Encode(request); err != nil {
 		conn.Close()
+		if ctx.Err() != nil {
+			return nil, reply, ctx.Err()
+		}
 		return nil, reply, err
 	}
 	reader := bufio.NewReaderSize(conn, 64*1024)
@@ -53,7 +51,14 @@ func RequestControl(ctx context.Context, c config.Config, request Request) (net.
 	}
 	if err != nil {
 		conn.Close()
+		if ctx.Err() != nil {
+			return nil, reply, ctx.Err()
+		}
 		return nil, reply, err
+	}
+	if !stop() || ctx.Err() != nil {
+		conn.Close()
+		return nil, reply, ctx.Err()
 	}
 	conn.SetDeadline(time.Time{})
 	return proxy.Buffered(conn, reader), reply, nil

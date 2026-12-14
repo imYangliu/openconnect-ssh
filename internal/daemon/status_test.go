@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/ipc"
 	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -53,5 +56,48 @@ func TestStatusLegacyDaemon(t *testing.T) {
 		if err != nil || r.ConfigStale != nil || r.VersionMismatch != (version != "") || (r.CLIVersion != "") != r.VersionMismatch || r.Details["campus"].State != "idle" {
 			t.Fatal(r, err)
 		}
+	}
+}
+
+func TestStatusDeadlineClosesControlConnection(t *testing.T) {
+	closed := make(chan error, 1)
+	c := controlFixture(t, func(conn net.Conn) {
+		_, err := conn.Read(make([]byte, 1))
+		closed <- err
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+	if _, err := Status(ctx, c); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-closed:
+		if err == nil {
+			t.Fatal("control connection still open")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("client did not close IPC")
+	}
+}
+
+func TestControlStreamSurvivesSetupCancellation(t *testing.T) {
+	c := controlFixture(t, func(conn net.Conn) {
+		io.WriteString(conn, "{}\nhello")
+		io.Copy(conn, conn)
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	conn, _, err := RequestControl(ctx, c, Request{Action: "connect"})
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.WriteString(conn, "!"); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 6)
+	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "hello!" {
+		t.Fatal(string(buf), err)
 	}
 }
