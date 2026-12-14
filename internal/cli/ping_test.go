@@ -122,7 +122,7 @@ func TestPingCLICompiled(t *testing.T) {
 			probes.Add(1)
 			return cliEchoPing(ctx, n, a)
 		})
-		output, err := command("ping", "--config", path, "--via", "campus", "--interval", "10ms", "192.0.2.9").CombinedOutput()
+		output, err := command("ping", "--config", path, "--interval", "10ms", "192.0.2.9").CombinedOutput()
 		if err != nil {
 			t.Fatalf("ping CLI: %v\n%s", err, output)
 		}
@@ -137,7 +137,7 @@ func TestPingCLICompiled(t *testing.T) {
 			return nil, errors.New("unexpected dial")
 		})
 		for _, args := range [][]string{
-			{"192.0.2.9"},
+			{"--via", "", "192.0.2.9"},
 			{"--via", "direct", "192.0.2.9"},
 			{"--via", "missing", "192.0.2.9"},
 			{"--via", "campus", "--count", "0", "192.0.2.9"},

@@ -116,3 +116,29 @@ func TestConfigCLIEditAndRemove(t *testing.T) {
 		t.Fatal(err, c)
 	}
 }
+
+func TestCommandsRejectAmbiguousOrEmptyProfile(t *testing.T) {
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-select-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "c.yaml")
+	const body = "profiles:\n  a: {protocol: atrust, server: https://a.invalid}\n  b: {protocol: atrust, server: https://b.invalid}\n"
+	for _, def := range []string{"", "default_profile: a\n"} {
+		if err := os.WriteFile(path, []byte(def+body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range []string{"login", "logout", "ping", "tcping"} {
+			args := []string{cmd, "--config", path}
+			want := "pass --via NAME"
+			if def != "" {
+				args = append(args, "--via=")
+				want = "--via requires"
+			}
+			if err := Run(args); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%v: %v", args, err)
+			}
+		}
+	}
+}

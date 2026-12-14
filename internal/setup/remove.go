@@ -27,6 +27,9 @@ func RemoveProfile(ctx context.Context, path, name string) error {
 		if service.IsRunning(ctx, c) {
 			return false, errors.New("stop the OCH service before changing its configuration")
 		}
+		if c.DefaultProfile == name {
+			return false, errors.New("change or remove default_profile before removing this profile")
+		}
 		for key, p := range c.Policies {
 			for _, rule := range p.Rules {
 				if rule.Via == name {

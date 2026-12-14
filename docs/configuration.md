@@ -24,6 +24,10 @@ Windows 使用命名管道，按当前用户 SID 和规范化后的 `socket` 路
 
 隧道按已配置的地址族并发查询 A 和 AAAA。并发请求仅在同一 VPN 会话内按域名和记录类型合并。正向结果遵循地址和 CNAME 链中最短 TTL，最长五分钟，每会话最多 256 项。零 TTL 和失败结果不缓存。更换会话或检测到网络恢复时丢弃旧结果。网关静态名称映射和特殊 aTrust 域名资源仍优先按网关定义处理。策略里的系统 DNS 保持原有行为。
 
+## default_profile
+
+可选的顶层字段。例如，写入 `default_profile: campus`，让 `login`、`logout`、`ping` 和 `tcping` 默认选择 `profiles.campus`。名称必须对应已有的 VPN，不能用 `direct`。删除这个 VPN 前，先修改或删除 `default_profile`。此项仅由 CLI 读取，修改后立即生效。
+
 ## profiles
 
 Windows 将下文的 `~/.config/och/` 替换为 `%LOCALAPPDATA%\och\`。`auth_state_file: auto` 生成 `.dpapi` 文件，显式指定的状态文件也使用当前用户的 DPAPI。认证目录须位于本地私有目录。Windows 路径推荐使用单引号或正斜杠。

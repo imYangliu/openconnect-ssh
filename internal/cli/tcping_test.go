@@ -69,7 +69,7 @@ func TestTCPingCLICompiled(t *testing.T) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
 		})
 		start := time.Now()
-		output, err := command("tcping", "--config", path, "--via", "campus", "example.test", "443").CombinedOutput()
+		output, err := command("tcping", "--config", path, "example.test", "443").CombinedOutput()
 		listener.Close()
 		wg.Wait()
 		body := string(output)
@@ -83,7 +83,7 @@ func TestTCPingCLICompiled(t *testing.T) {
 			return nil, errors.New("unexpected dial")
 		})
 		for _, args := range [][]string{
-			{"example.test", "443"}, {"--via", "direct", "example.test", "443"}, {"--via", "missing", "example.test", "443"},
+			{"--via", "", "example.test", "443"}, {"--via", "direct", "example.test", "443"}, {"--via", "missing", "example.test", "443"},
 			{"--via", "campus", "example.test"}, {"--via", "campus", "example.test", "443", "extra"}, {"--via", "campus", "bad/host", "443"},
 			{"--via", "campus", "example.test", "http"}, {"--via", "campus", "example.test", "65536"},
 			{"--via", "campus", "--count", "0", "example.test", "443"}, {"--via", "campus", "--count", "65536", "example.test", "443"},

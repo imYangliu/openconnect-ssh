@@ -46,13 +46,13 @@ const help = `och — native VPN sessions and SSH routing
   och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
   och profile list|show|add|remove            Manage VPN profiles
   och stop --config FILE                     Stop this service
-  och login --via NAME [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
+  och login [--via NAME] [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
   och tray [--config FILE]                   Launch the optional desktop menu
-  och logout --via NAME                      Close this VPN and forget saved authentication
+  och logout [--via NAME]                      Close this VPN and forget saved authentication
   och proxy-command --config FILE --via NAME HOST PORT
   och proxy-command --config FILE --policy NAME HOST PORT
-  och tcping --via NAME [--count 4] [--interval 1s] [--timeout 2s] HOST PORT
-  och ping --via NAME [--count 4] [--interval 1s] [--timeout 2s] IP_OR_DOMAIN
+  och tcping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] HOST PORT
+  och ping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] IP_OR_DOMAIN
   och doctor [--json] [--timeout 10s]         Check config and service state
   och doctor --via NAME HOST PORT            Probe a fixed route
   och doctor --policy NAME HOST PORT         Explain and probe the live route
@@ -114,6 +114,7 @@ func Run(args []string) error {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	configFile := flags.String("config", config.DefaultPath(), "configuration file")
+	selectProfile := command == "ping" || command == "tcping" || command == "login" || command == "logout"
 	var via, policy, browserPath, server, protocol string
 	var remember, fresh, serviceJSON bool
 	if command == "service" && action == "status" {
@@ -128,8 +129,8 @@ func Run(args []string) error {
 	var setupOptions setup.Options
 	if command == "proxy-command" || command == "login" || command == "logout" || command == "forward" || command == "doctor" || command == "ping" || command == "tcping" {
 		description := "fixed VPN profile (or direct)"
-		if command == "ping" || command == "tcping" {
-			description = "VPN profile from configuration"
+		if selectProfile {
+			description = "VPN profile (defaults to default_profile or the only configured VPN)"
 		}
 		flags.StringVar(&via, "via", "", description)
 	}
@@ -244,6 +245,21 @@ func Run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if selectProfile {
+		var viaSet bool
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "via" {
+				viaSet = true
+			}
+		})
+		if viaSet && via == "" {
+			return errors.New("--via requires a VPN profile name")
+		}
+		via, err = c.ResolveVPNProfile(via)
+		if err != nil {
+			return err
+		}
+	}
 	switch command {
 	case "connect", "disconnect", "reconnect":
 		if flags.NArg() != 1 {
@@ -290,8 +306,8 @@ func Run(args []string) error {
 			}
 		})
 	case "login":
-		if flags.NArg() != 0 || via == "" {
-			return errors.New("login requires --via NAME and no positional arguments")
+		if flags.NArg() != 0 {
+			return errors.New("login takes no positional arguments")
 		}
 		if err := daemon.Login(ctx, c, via, vpn.BootstrapOptions{Fresh: fresh, Browser: browserHandler(via, c.Profiles[via], browserPath, remember), PasswordPrompt: readPassword}); err != nil {
 			return err
@@ -299,8 +315,8 @@ func Run(args []string) error {
 		fmt.Fprintln(os.Stdout, "VPN authentication complete")
 		return nil
 	case "logout":
-		if flags.NArg() != 0 || via == "" {
-			return errors.New("logout requires --via NAME and no positional arguments")
+		if flags.NArg() != 0 {
+			return errors.New("logout takes no positional arguments")
 		}
 		if service.IsRunning(ctx, c) {
 			err = daemon.Logout(ctx, c, via)

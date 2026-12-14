@@ -45,12 +45,13 @@ type Listener struct {
 	Via    string `yaml:"via"`
 }
 type Config struct {
-	Socket    string                `yaml:"socket"`
-	Profiles  map[string]Profile    `yaml:"profiles"`
-	Policies  map[string]Policy     `yaml:"policies"`
-	Listeners map[string]Listener   `yaml:"listeners"`
-	SSH       map[string]SSHProfile `yaml:"ssh,omitempty"`
-	Forwards  map[string]Forward    `yaml:"forwards,omitempty"`
+	DefaultProfile string                `yaml:"default_profile,omitempty"`
+	Socket         string                `yaml:"socket"`
+	Profiles       map[string]Profile    `yaml:"profiles"`
+	Policies       map[string]Policy     `yaml:"policies"`
+	Listeners      map[string]Listener   `yaml:"listeners"`
+	SSH            map[string]SSHProfile `yaml:"ssh,omitempty"`
+	Forwards       map[string]Forward    `yaml:"forwards,omitempty"`
 }
 
 func DefaultPath() string {
@@ -183,6 +184,11 @@ func Load(path string) (Config, error) {
 			return c, fmt.Errorf("listener %s must use a loopback IP address", name)
 		}
 	}
+	if c.DefaultProfile != "" {
+		if _, err := c.ResolveVPNProfile(c.DefaultProfile); err != nil {
+			return c, fmt.Errorf("default_profile: %w", err)
+		}
+	}
 	if err := c.normalizeForwards(); err != nil {
 		return c, err
 	}
@@ -196,4 +202,29 @@ func (c Config) ValidateVia(via string) error {
 		return fmt.Errorf("unknown VPN profile %q", via)
 	}
 	return nil
+}
+
+// ResolveVPNProfile selects the VPN for a command that requires one profile.
+func (c Config) ResolveVPNProfile(via string) (string, error) {
+	if via == "" {
+		via = c.DefaultProfile
+	}
+	if via != "" {
+		if via == "direct" {
+			return "", errors.New("a configured VPN profile is required; direct is not a VPN profile")
+		}
+		if err := c.ValidateVia(via); err != nil {
+			return "", err
+		}
+		return via, nil
+	}
+	switch len(c.Profiles) {
+	case 0:
+		return "", errors.New("no VPN profiles are configured")
+	case 1:
+		for name := range c.Profiles {
+			return name, nil
+		}
+	}
+	return "", errors.New("multiple VPN profiles are configured; pass --via NAME or set default_profile")
 }

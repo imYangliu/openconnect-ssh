@@ -115,6 +115,8 @@ macOS 和 Linux 默认 YAML 是 `~/.config/och/config.yaml`。认证状态和专
 
 ## 3. 日常启动、恢复和退出登录
 
+`login`、`logout`、`ping` 和 `tcping` 优先使用显式的 `--via NAME`。省略时先用 `default_profile`，否则选择唯一的 VPN。多个 VPN 且未设默认值时，命令会提示指定名称。显式传入空名称会报错。脚本执行 `logout` 或 `login --fresh` 时建议写明名称，避免默认值变化后清除其他 VPN 的认证。SSH、转发和路由选择规则保持不变。
+
 向导完成后，后台服务会按配置提供 SSH 与混合代理。选择用户服务安装后，登录操作系统时会自动启动。没有安装用户服务时，可以手动运行：
 
 ```bash
@@ -263,7 +265,7 @@ och ping --via ecnu --count 8 --interval 1s --timeout 3s host.internal.example
 
 默认尝试 4 次，探测开始间隔至少 1 秒，每次超时 2 秒。`--count` 范围为 1–65535，`--interval` 为 10ms–60s，`--timeout` 须大于 0 且不超过 60s。一次探测超时包含会话等待、VPN DNS 和回包等待；实际 RTT 只计算 Echo 发出至收到匹配回包的时间。初始化较慢时可增大 `--timeout`，或先运行 `och login --via NAME`。
 
-`--via` 必须指定已配置的 VPN，不接受 `direct` 或自动策略。域名优先使用 aTrust 发布的静态 DNS 资源，否则使用隧道 DNS，不使用系统 DNS。每次探测可重新解析域名；每条成功结果显示该次实际访问的 IP。AnyConnect 可以使用隧道已分配的 IPv4 或 IPv6 地址族。aTrust 当前只支持 IPv4，且目标须匹配 ICMP 或 `all` IP 资源。
+所选配置必须是已配置的 VPN，不接受 `direct` 或自动策略。域名优先使用 aTrust 发布的静态 DNS 资源，否则使用隧道 DNS，不使用系统 DNS。每次探测可重新解析域名；每条成功结果显示该次实际访问的 IP。AnyConnect 可以使用隧道已分配的 IPv4 或 IPv6 地址族。aTrust 当前只支持 IPv4，且目标须匹配 ICMP 或 `all` IP 资源。
 
 按 Ctrl-C 结束并查看已完成部分的统计。统计中的尝试次数包括初始化或解析失败的尝试，不等同于实际发出的 ICMP 包数。收到至少一个有效回包时退出码为 0，无回包时为非零。超时只说明未收到匹配回包，不能据此判断 VPN 认证过期。此命令不配置周期保活。
 
@@ -276,7 +278,7 @@ och tcping --via ecnu host.internal.example 22
 och tcping --via campus --count 8 --interval 1s --timeout 3s 10.0.0.1 443
 ```
 
-目标可以是 IP 或域名，端口须为 1–65535 的十进制数字。参数须放在目标之前。`--via` 必须指定已配置的 VPN，不接受 `direct` 或自动策略。每次尝试通过后台的共享 VPN 建立一次 TCP 连接，随后立即关闭，不向目标发送应用数据。
+目标可以是 IP 或域名，端口须为 1–65535 的十进制数字。参数须放在目标之前。所选配置必须是已配置的 VPN，不接受 `direct` 或自动策略。每次尝试通过后台的共享 VPN 建立一次 TCP 连接，随后立即关闭，不向目标发送应用数据。
 
 默认次数、间隔、超时范围与 `och ping` 相同。超时覆盖等待 VPN、DNS 和建连。输出的后端拨号耗时从会话准备结束后开始计算，包含 VPN 内 DNS、TCP 建连和可能的中转握手；它不是纯 SYN 往返时间。并发重建会话时，拨号还可能等待新会话就绪。显示的地址是请求的目标，避免把 aTrust 中转节点误当成实际目标。
 

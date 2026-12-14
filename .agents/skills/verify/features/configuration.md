@@ -4,6 +4,8 @@
 
 ## Sub-features
 
+- `default_profile` 仅影响 login、logout、ping 和 tcping。测试覆盖显式选择、唯一配置、多配置歧义、空参数和删除保护。
+
 - `config-native` 已实现；profiles、policies、listeners、私有 socket。
 - `config-reject` 已实现；未知字段、重复键、多文档、空文档、规则多条件、未知 profile、非回环监听拒绝；解析错误不回显配置值。
 - `setup-native` 已实现并通过隔离验证；发现认证方式、保存私有状态、合并 YAML、可选用户服务及 SSH 配置。旧 TOML 流程不兼容。
