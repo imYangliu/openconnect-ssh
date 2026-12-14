@@ -51,7 +51,7 @@ pub async fn request(c: &Config, mut v: Value) -> Result<(Value, BufReader<Strea
     send(&mut s, &v).await?;
     let r = line(&mut s, 2097152).await?;
     if let Some(msg) = r["error"].as_str() {
-        bail!("{}", msg.escape_default())
+        bail!("{}", msg.replace(char::is_control, " "))
     }
     Ok((r, s))
 }
@@ -93,31 +93,37 @@ pub async fn serve(c: Config) -> Result<()> {
     }
     for (l, via) in listeners {
         let rt = rt.clone();
-        tasks.spawn(async move{
- let mut clients=tokio::task::JoinSet::new();
- loop{tokio::select!{
- v=l.accept()=>match v{Ok((s,_))=>{clients.spawn(proxy::mixed(rt.clone(),via.clone(),s));},Err(_)=>tokio::time::sleep(Duration::from_millis(100)).await},
- Some(_)=clients.join_next()=>()
- }}
- });
+        tasks.spawn(async move {
+            let mut clients = tokio::task::JoinSet::new();
+            loop {
+                tokio::select! {
+                    v = l.accept() => match v {
+                        Ok((s,_)) => { clients.spawn(proxy::mixed(rt.clone(),via.clone(),s)); }
+                        Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                    },
+                    Some(_) = clients.join_next() => ()
+                }
+            }
+        });
     }
     eprintln!("OCH ready: {}", rt.c.socket);
     let shutdown = shutdown();
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
-        _=&mut shutdown=>break,
-        _=rt.stop.cancelled()=>break,
-        Some(_)=tasks.join_next()=>(),
-        v=control.accept()=>{
-        let conn=v?;
-        let rt=rt.clone();
-        tasks.spawn(async move{
-        let mut s=BufReader::with_capacity(65536,conn);
-        let result=handle(rt,&mut s).await;
-        if let Err(e)=result{let _=send(&mut s,&json!({"error":e.to_string()})).await;}
-        });
-        }
+            _ = &mut shutdown => break,
+            _ = rt.stop.cancelled() => break,
+            Some(_) = tasks.join_next() => (),
+            v = control.accept() => {
+                let conn = v?;
+                let rt = rt.clone();
+                tasks.spawn(async move {
+                    let mut s = BufReader::with_capacity(65536,conn);
+                    if let Err(e) = handle(rt,&mut s).await {
+                        let _ = send(&mut s,&json!({"error":e.to_string()})).await;
+                    }
+                });
+            }
         }
     }
     rt.stop.cancel();
@@ -207,10 +213,24 @@ async fn handle(rt: Arc<Runtime>, s: &mut BufReader<Stream>) -> Result<()> {
                     }
                     _ => {
                         let route = routing::resolve(&rt.c, h, port, via, policy).await?;
-                        let ok = rt.route(&route).await.is_ok();
-                        Ok(
-                            json!({"diagnostic":{"source":"running_daemon","version":1,"route":route,"ok":ok,"checks":[{"stage":"target_tcp","state":if ok{"ok"}else{"failed"},"message":if ok{"TCP connection succeeded"}else{"TCP connection failed"}}]}}),
-                        )
+                        let mut checks =
+                            vec![json!({"stage":"routing","state":"ok","message":route.reason})];
+                        let mut ready = true;
+                        if route.via != "direct" {
+                            ready = rt.get(&route.via, "dial", "", false).await.is_ok();
+                            let state = rt.status()["profiles"][&route.via].clone();
+                            checks.push(json!({"stage":"vpn","state":if ready{"ok"}else{"failed"},"message":state}));
+                        }
+                        let ok = ready && rt.route(&route).await.is_ok();
+                        if ready {
+                            checks.push(json!({
+                                "stage":"target_tcp","state":if ok{"ok"}else{"failed"},
+                                "message":if ok{"TCP connection succeeded"}else{"TCP connection failed"}
+                            }));
+                        }
+                        Ok(json!({"diagnostic":{
+                            "source":"running_daemon","version":1,"route":route,"ok":ok,"checks":checks
+                        }}))
                     }
                 }
             };

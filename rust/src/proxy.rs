@@ -201,7 +201,7 @@ pub async fn mixed(rt: Arc<Runtime>, via: String, mut s: TcpStream) -> Result<()
         s.write_all(if first == 5 {
             &[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]
         } else {
-            b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"
+            b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: 22\r\n\r\nVPN connection failed\n"
         })
         .await?;
         return Ok(());

@@ -1,13 +1,14 @@
 #[cfg(windows)]
 pub use crate::windows::dial;
 use crate::{config::*, session::Stream};
-use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
+use anyhow::ensure;
+use anyhow::{Context, Result};
 #[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
-use std::{
-    fs::File,
-    path::{Path, PathBuf},
-};
+#[cfg(unix)]
+use std::path::Path;
+use std::{fs::File, path::PathBuf};
 #[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 pub struct Listener {

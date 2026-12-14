@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import socket
 import socketserver
 import ssl
@@ -68,13 +69,21 @@ class Gateway(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if 'authConfig' in self.path:
+        if 'manifest' in self.path:
+            self.reply(dict(capacities={}))
+        elif 'authConfig' in self.path:
             if 'sid=fixture' in self.headers.get('Cookie', ''):
                 self.reply({'isLogin': 1})
             else:
                 self.reply(dict(isLogin=0, pubKey=self.server.modulus, pubKeyExp='65537',
                                 antiReplayRand='random', authServerInfoList=[
-                                    dict(authType='auth/psw', loginDomain='test')]))
+                                    dict(authType='auth/psw', loginDomain='test'),
+                                    dict(authType='auth/cas', loginDomain='sso',
+                                         loginUrl='/passport/v1/public/casLogin?sfDomain=sso')]))
+        elif self.path == '/passport/v1/auth/cas?sfDomain=sso&ticket=fixture':
+            self.send_response(302)
+            self.send_header('Location', '/portal/shortcut.html?data=%7B%22ticket%22%3A%22temporary%22%7D')
+            self.end_headers()
         elif 'authCheck' in self.path:
             assert self.server.reported
             self.reply({}, cookie=True)
@@ -172,7 +181,18 @@ class Node(socketserver.StreamRequestHandler):
 def gateways(root):
     cert, key = root / 'cert.pem', root / 'key.pem'
     sp.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-            '-subj', '/CN=localhost', '-keyout', key, '-out', cert], stderr=sp.DEVNULL, check=True)
+            '-addext', 'basicConstraints=critical,CA:TRUE', '-subj', '/CN=lab', '-keyout', key, '-out', cert], stderr=sp.DEVNULL, check=True)
+    ca = root / 'ca.pem'
+    cakey = root / 'ca-key.pem'
+    cert.rename(ca)
+    key.rename(cakey)
+    csr = root / 'host.csr'
+    ext = root / 'host.ext'
+    ext.write_text('subjectAltName=DNS:gateway.test,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n')
+    sp.run(['openssl', 'req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=gateway.test',
+            '-keyout', key, '-out', csr], stderr=sp.DEVNULL, check=True)
+    sp.run(['openssl', 'x509', '-req', '-in', csr, '-CA', ca, '-CAkey', cakey, '-CAcreateserial',
+            '-extfile', ext, '-days', '1', '-out', cert], stderr=sp.DEVNULL, check=True)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     with socketserver.ThreadingTCPServer((LO, 0), Node) as node, ThreadingHTTPServer((LO, 0), Gateway) as web:
@@ -221,11 +241,44 @@ def proxy(lab, name):
                 assert f.read(7) == b'binary\0'
 
 
+def prompt(lab):
+    import os
+    import pty
+    import select
+    import signal
+    import termios
+    for cancel in (True, False):
+        master, slave = pty.openpty()
+        before = termios.tcgetattr(slave)
+        proc = sp.Popen(lab.cmd('login', '--via', 'ac', '--fresh'), env=lab.env, stdin=slave,
+                        stdout=slave, stderr=slave, start_new_session=True)
+        try:
+            output = b''
+            while b'VPN password:' not in output:
+                assert select.select([master], [], [], 5)[0], output
+                output += os.read(master, 4096)
+            assert not termios.tcgetattr(slave)[3] & termios.ECHO
+            if cancel:
+                proc.send_signal(signal.SIGINT)
+            else:
+                os.write(master, b'test&only\r')
+            assert proc.wait(5) == int(cancel)
+            assert termios.tcgetattr(slave)[3] & termios.ECHO == before[3] & termios.ECHO
+            while select.select([master], [], [], 0)[0]:
+                output += os.read(master, 4096)
+            assert b'test&only' not in output
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            os.close(master)
+            os.close(slave)
+
+
 def main():
     with isolated() as lab, gateways(lab.root) as web:
         lab.env['FIXTURE_ONLY'] = 'test&only'
         base = f"""    server: https://{LO}:{web.server_port}
-    insecure: true
     username: tester
     password_env: FIXTURE_ONLY
     auth_state_file: auto
@@ -235,15 +288,31 @@ def main():
     protocol: anyconnect
 {base}  sdp:
     protocol: atrust
+    tunnel_certificate_file: '{lab.root / "cert.pem"}'
     auth_type: auth/psw
     login_domain: test
-{base}listeners:
+{base}  browser:
+    protocol: atrust
+    auth_type: auth/cas
+    login_domain: sso
+    server: https://{LO}:{web.server_port}
+    auth_state_file: auto
+listeners:
   ac: {{listen: "127.0.0.1:0", via: ac}}
   sdp: {{listen: "127.0.0.1:0", via: sdp}}
 """)
+        url = f'https://{LO}:{web.server_port}'
+        lab.run('auth-info', '--server', url, ok=False)
+        lab.env['SSL_CERT_FILE'] = str(lab.root / 'ca.pem')
+        assert lab.info('auth-info', '--server', url)['protocol'] == 'atrust'
+        assert lab.info('auth-info', '--server', url, '--protocol', 'anyconnect')['detected']
         for name in ('ac', 'sdp'):
             lab.run('login', '--via', name, '--non-interactive')
         del lab.env['FIXTURE_ONLY']
+        lab.run('login', '--via', 'browser', '--browser', Path(__file__).with_name('browser.py'))
+        lab.run('login', '--via', 'browser', '--non-interactive')
+        lab.run('logout', '--via', 'browser')
+        prompt(lab)
         lab.run('start')
         for name in ('ac', 'sdp'):
             lab.run('connect', name)
@@ -268,7 +337,15 @@ def main():
         for name in ('ac', 'sdp'):
             lab.run('logout', '--via', name)
             lab.run('login', '--via', name, '--non-interactive', ok=False)
+        # The CLI can supply credentials even when the daemon has no such variable.
+        lab.env['FIXTURE_ONLY'] = 'test&only'
+        lab.run('login', '--non-interactive', '--via', 'ac')
+        lab.run('logout', '--via', 'ac')
         assert b'test&only' not in lab.run('logs')
+        lab.run('stop')
+        lab.run('add', url, '--name', 'added', '--protocol', 'anyconnect', '--listen', 0,
+                '--non-interactive', '--username', 'tester', '--password-env', 'FIXTURE_ONLY')
+        assert lab.status()['profiles']['added'] == 'ready'
         lab.run('stop')
     print('TLS, password login and restore, CSTP/DNS/DPD, recovery, aTrust TCP/L3, ICMP, mixed proxies and logout passed')
 

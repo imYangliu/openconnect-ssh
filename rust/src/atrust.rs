@@ -152,12 +152,8 @@ impl Client {
                 );
             }
         }
-        let c = reqwest::Client::builder()
-            .no_proxy()
-            .https_only(true)
+        let c = crate::auth::http_builder(p.insecure)?
             .cookie_provider(jar.clone())
-            .danger_accept_invalid_certs(p.insecure)
-            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20))
             .build()?;
         let request = |path: &str| format!("{}{}?{PARAMS}", u.origin().ascii_serialization(), path);
@@ -356,28 +352,51 @@ impl Client {
         }
         bail!("no matching aTrust TCP resource")
     }
-    async fn node(&self, gid: &str) -> Result<crate::auth::Tls> {
+    pub fn endpoints(&self, gid: Option<&str>) -> Result<Vec<(String, u16)>> {
         let groups = &self.resource["config"]["nodeGroupConf"];
-        let group = list(&groups["nodeGroupList"])
-            .iter()
-            .find(|g| g["id"] == gid)
-            .context("missing node group")?;
+        let mut result = vec![];
+        for group in list(&groups["nodeGroupList"]) {
+            if gid.is_some_and(|id| group["id"] != id) {
+                continue;
+            }
+            for node in list(&group["addressInfo"]) {
+                if !matches!(
+                    node["type"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_lowercase()
+                        .as_str(),
+                    "lan" | "wan"
+                ) {
+                    continue;
+                }
+                let addr = text(&node["address"])?;
+                let host = if addr == "{{sdpcHost}}" {
+                    gateway(&self.profile.server)?
+                        .host_str()
+                        .unwrap()
+                        .to_owned()
+                } else {
+                    addr.into()
+                };
+                let (host, port) = if host.contains(':') {
+                    address(&host)?
+                } else {
+                    (host, 441)
+                };
+                crate::config::host(&host)?;
+                if !result.contains(&(host.clone(), port)) {
+                    result.push((host, port));
+                }
+                ensure!(result.len() <= 64, "too many tunnel nodes");
+            }
+        }
+        ensure!(!result.is_empty(), "no published tunnel endpoints");
+        Ok(result)
+    }
+    async fn node(&self, gid: &str) -> Result<crate::auth::Tls> {
         let mut chosen = None;
-        for node in list(&group["addressInfo"]) {
-            let addr = text(&node["address"])?;
-            let host = if addr == "{{sdpcHost}}" {
-                gateway(&self.profile.server)?
-                    .host_str()
-                    .unwrap()
-                    .to_owned()
-            } else {
-                addr.into()
-            };
-            let (host, port) = if host.contains(':') {
-                address(&host)?
-            } else {
-                (host, 441)
-            };
+        for (host, port) in self.endpoints(Some(gid))? {
             if let Ok(Ok(s)) =
                 tokio::time::timeout(Duration::from_secs(5), tls(&self.profile, &host, port)).await
             {

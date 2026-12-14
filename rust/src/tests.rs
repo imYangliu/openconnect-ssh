@@ -143,3 +143,30 @@ fn atrust_ip_resource_scope() {
     assert!(atrust::allowed(&v, ip, 55, 17).is_none());
     assert!(atrust::allowed(&v, "10.0.1.5".parse().unwrap(), 53, 17).is_none());
 }
+
+#[test]
+fn managed_ssh_alias_preserves_existing_config() {
+    let root = isolated();
+    let dir = root.path().join(".ssh");
+    private_dir(&dir).unwrap();
+    let main = dir.join("config");
+    let existing = b"Host preserved\n  User existing\n";
+    save(&main, existing).unwrap();
+    let config = root.path().join("private config");
+    let mut entry = crate::alias::Alias {
+        name: "lab",
+        via: "campus",
+        host: "compute.example",
+        user: "fixture",
+        port: 22,
+    };
+    entry.install(root.path(), &config).unwrap();
+    let after = std::fs::read(&main).unwrap();
+    assert!(after.ends_with(existing));
+    assert!(entry.install(root.path(), &config).is_err());
+    entry.name = "preserved";
+    assert!(entry.install(root.path(), &config).is_err());
+    entry.name = "../bad";
+    assert!(entry.install(root.path(), &config).is_err());
+    assert_eq!(after, std::fs::read(&main).unwrap());
+}

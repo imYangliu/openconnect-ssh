@@ -148,8 +148,22 @@ impl ServerCertVerifier for Trust {
             .supported_schemes()
     }
 }
+fn extra_roots() -> Result<Vec<CertificateDer<'static>>> {
+    let Some(path) = std::env::var_os("SSL_CERT_FILE") else {
+        return Ok(vec![]);
+    };
+    let extra = CertificateDer::pem_file_iter(path)?.collect::<Result<Vec<_>, _>>()?;
+    ensure!(
+        !extra.is_empty(),
+        "SSL_CERT_FILE contains no PEM certificates"
+    );
+    Ok(extra)
+}
 pub async fn tls(p: &Profile, server: &str, port: u16) -> Result<Tls> {
-    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let mut roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    for root in extra_roots()? {
+        roots.add(root)?;
+    }
     let atrust = p.protocol == "atrust";
 
     let mut c = ClientConfig::builder_with_provider(Arc::new(provider()))
@@ -234,15 +248,20 @@ impl Store {
         Ok(())
     }
 }
-pub fn http(insecure: bool) -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+pub fn http_builder(insecure: bool) -> Result<reqwest::ClientBuilder> {
+    let mut client = reqwest::Client::builder();
+    for root in extra_roots()? {
+        client = client.add_root_certificate(reqwest::Certificate::from_der(&root)?);
+    }
+    Ok(client
         .https_only(true)
         .no_proxy()
         .danger_accept_invalid_certs(insecure)
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(18))
-        .cookie_store(true)
-        .build()?)
+        .timeout(Duration::from_secs(18)))
+}
+pub fn http(insecure: bool) -> Result<reqwest::Client> {
+    Ok(http_builder(insecure)?.cookie_store(true).build()?)
 }
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -285,6 +304,10 @@ async fn post(c: &reqwest::Client, u: &Url, body: String) -> Result<String> {
     Ok(text)
 }
 pub async fn discover(server: &str, proto: &str) -> Result<Value> {
+    ensure!(
+        matches!(proto, "" | "atrust" | "anyconnect"),
+        "unknown VPN protocol"
+    );
     let u = gateway(server)?;
     let c = http(false)?;
     if proto != "anyconnect" {
@@ -390,4 +413,97 @@ pub async fn any_cookie(
         );
     }
     bail!("login required")
+}
+
+// Setup only. Inspect public certificates before sending tunnel authentication.
+// Require explicit fingerprint confirmation for an otherwise untrusted leaf.
+pub async fn confirm_nodes(
+    name: &str,
+    p: &mut Profile,
+    endpoints: Vec<(String, u16)>,
+    ask: fn(&str) -> Result<String>,
+) -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use futures_util::{StreamExt, stream};
+    use sha2::{Digest, Sha256};
+    let profile = &*p;
+    let mut probes = stream::iter(endpoints)
+        .map(|(host, port)| async move {
+            tokio::time::timeout(Duration::from_secs(6), async {
+                if tls(profile, &host, port).await.is_ok() {
+                    return Ok::<_, anyhow::Error>(None);
+                }
+                let inspection = Profile {
+                    insecure: true,
+                    ..profile.clone()
+                };
+                let conn = tls(&inspection, &host, port).await?;
+                let leaf = conn
+                    .get_ref()
+                    .1
+                    .peer_certificates()
+                    .and_then(|s| s.first())
+                    .context("no peer certificate")?
+                    .clone();
+                Ok(Some((host, port, leaf)))
+            })
+            .await
+        })
+        .buffer_unordered(8);
+    let mut found = std::collections::BTreeMap::new();
+    while let Some(result) = probes.next().await {
+        match result {
+            Ok(Ok(None)) => return Ok(()),
+            Ok(Ok(Some((host, port, leaf)))) => {
+                found.insert(hex::encode_upper(Sha256::digest(&leaf)), (host, port, leaf));
+            }
+            _ => continue,
+        }
+    }
+    drop(probes);
+    ensure!(!found.is_empty(), "no reachable tunnel nodes");
+    let dns = ask("Private tunnel DNS name from your administrator (empty to cancel)")?;
+    host(&dns)?;
+    ensure!(
+        dns.parse::<std::net::IpAddr>().is_err(),
+        "DNS name required"
+    );
+    let identity = ServerName::try_from(dns.clone())?;
+    let mut pem = String::new();
+    for (fingerprint, (host, port, leaf)) in found {
+        let cert = certificate(&leaf)?;
+        eprintln!(
+            "{}:{}  {}  SHA-256 {}",
+            host,
+            port,
+            cert.subject().to_string().escape_default(),
+            fingerprint
+        );
+        Trust::Approved(vec![leaf.clone()]).verify_server_cert(
+            &leaf,
+            &[],
+            &identity,
+            &[],
+            UnixTime::now(),
+        )?;
+        let answer = ask("Enter the verified SHA-256 fingerprint to pin this certificate")?;
+        ensure!(
+            answer.replace(':', "").eq_ignore_ascii_case(&fingerprint),
+            "certificate not approved"
+        );
+        pem.push_str("-----BEGIN CERTIFICATE-----\n");
+        for line in STANDARD.encode(&leaf).as_bytes().chunks(64) {
+            pem.push_str(std::str::from_utf8(line)?);
+            pem.push('\n');
+        }
+        pem.push_str("-----END CERTIFICATE-----\n");
+    }
+    let path = PathBuf::from(format!(
+        "{}.certificates.pem",
+        p.state_path(name).context("state file required")?.display()
+    ));
+    save(&path, pem.as_bytes())?;
+    p.tunnel_certificate_file = "auto".into();
+    p.tunnel_server_name = dns;
+    Ok(())
 }

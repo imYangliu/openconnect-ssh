@@ -252,8 +252,9 @@ impl Config {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
-        let mut c: Self = serde_yaml::from_slice(&fs::read(path)?)
-            .map_err(|_| anyhow::anyhow!("invalid YAML, field name or type"))?;
+        let mut c: Self = serde_yaml::from_slice(&fs::read(path)?).map_err(|_| {
+            anyhow::anyhow!("invalid YAML configuration: check syntax, field names and value types")
+        })?;
         c.validate(path)?;
         Ok(c)
     }
@@ -269,7 +270,9 @@ impl Config {
         ))
     }
     pub fn profile(&self, via: &str) -> Result<&Profile> {
-        self.profiles.get(via).context("unknown VPN profile")
+        self.profiles
+            .get(via)
+            .with_context(|| format!("unknown VPN profile {via:?}"))
     }
     pub fn via(&self, via: &str) -> Result<()> {
         if via != "direct" {

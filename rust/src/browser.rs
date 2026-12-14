@@ -90,6 +90,34 @@ pub async fn login(p: &Profile, browser: Option<&str>, remember: bool) -> Result
         .iter()
         .find_map(|exe| {
             tokio::process::Command::new(exe)
+                .env_clear()
+                .envs(std::env::vars_os().filter(|(k, _)| {
+                    matches!(
+                        k.to_str(),
+                        Some(
+                            "HOME"
+                                | "PATH"
+                                | "USER"
+                                | "LOGNAME"
+                                | "TMPDIR"
+                                | "TMP"
+                                | "TEMP"
+                                | "DISPLAY"
+                                | "WAYLAND_DISPLAY"
+                                | "XAUTHORITY"
+                                | "XDG_RUNTIME_DIR"
+                                | "DBUS_SESSION_BUS_ADDRESS"
+                                | "LANG"
+                                | "USERPROFILE"
+                                | "LOCALAPPDATA"
+                                | "APPDATA"
+                                | "SystemRoot"
+                                | "WINDIR"
+                                | "ProgramFiles"
+                                | "ProgramFiles(x86)"
+                        )
+                    )
+                }))
                 .arg(format!("--user-data-dir={}", path.display()))
                 .args([
                     "--remote-debugging-address=127.0.0.1",

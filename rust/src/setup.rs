@@ -53,9 +53,12 @@ async fn hidden_input() -> Result<String> {
     Ok(rpassword::prompt_password("VPN password: ")?)
 }
 pub async fn login(a: &Args, c: &Config, n: &str) -> Result<()> {
-    login_with(a, c, n, daemon::running(c).await).await
+    if let Some(s) = login_with(a, c, n, daemon::running(c).await).await? {
+        s.closed.cancel();
+    }
+    Ok(())
 }
-async fn login_with(a: &Args, c: &Config, n: &str, active: bool) -> Result<()> {
+async fn login_with(a: &Args, c: &Config, n: &str, active: bool) -> Result<Option<Session>> {
     let p = c.profile(n)?;
     if active {
         let r = daemon::control(c, json!({"action":"status"})).await?;
@@ -64,7 +67,7 @@ async fn login_with(a: &Args, c: &Config, n: &str, active: bool) -> Result<()> {
             "restart with the saved configuration and the Rust executable before login"
         )
     }
-    let attempt = async |secret: &str, fresh: bool| -> Result<()> {
+    let attempt = async |secret: &str, fresh: bool| -> Result<Option<Session>> {
         if active {
             let supplied = if secret.is_empty() && p.auth_type != "auth/cas" {
                 std::env::var(&p.password_env).unwrap_or_default()
@@ -83,13 +86,13 @@ async fn login_with(a: &Args, c: &Config, n: &str, active: bool) -> Result<()> {
                 Session::open(n, p, secret, fresh, ""),
             )
             .await??;
-            s.closed.cancel();
+            return Ok(Some(s));
         }
-        Ok(())
+        Ok(None)
     };
     if !a.fresh || std::env::var(&p.cookie_env).is_ok() || std::env::var(&p.password_env).is_ok() {
         match attempt("", a.fresh).await {
-            Ok(()) => return Ok(()),
+            Ok(s) => return Ok(s),
             Err(e) if !e.to_string().contains("login") || a.non_interactive => return Err(e),
             _ => (),
         }
@@ -210,6 +213,10 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
         Config::default()
     };
     let mut added = None;
+    let wizard = action == "setup"
+        && a.args.is_empty()
+        && !a.non_interactive
+        && std::io::stdin().is_terminal();
     match action.as_str() {
         "remove" => {
             let n = a.one()?;
@@ -272,8 +279,11 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
             } else {
                 2
             };
-            let name = a.name.clone().unwrap_or_else(|| {
-                if domain.parse::<std::net::IpAddr>().is_ok() || parts.len() < suffix {
+            let mut name = a.name.clone().unwrap_or_else(|| {
+                if (a.server.is_some() && a.non_interactive && action == "setup")
+                    || domain.parse::<std::net::IpAddr>().is_ok()
+                    || parts.len() < suffix
+                {
                     "campus".into()
                 } else {
                     parts[parts.len() - suffix].into()
@@ -287,6 +297,12 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
                     .find(|(_, p)| gateway(&p.server).is_ok_and(|s| s == u))
             {
                 return show(&c, Some(k), false, a.json).await;
+            }
+            if wizard && a.name.is_none() {
+                let choice = input(&format!("Profile name [{name}]"))?;
+                if !choice.is_empty() {
+                    name = choice
+                }
             }
             ensure!(!c.profiles.contains_key(&name), "profile already exists");
             let mut p = Profile {
@@ -309,6 +325,26 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
                     .as_str()
                     .context("protocol required")?
                     .into();
+                if p.protocol == "anyconnect"
+                    && p.auth_group.is_empty()
+                    && let Some(groups) = info["groups"].as_array()
+                    && !groups.is_empty()
+                {
+                    if groups.len() == 1 {
+                        p.auth_group = groups[0].as_str().unwrap_or_default().to_owned();
+                    } else {
+                        ensure!(!a.non_interactive, "choose --auth-group");
+                        for (i, g) in groups.iter().enumerate() {
+                            eprintln!("{}  {}", i + 1, g)
+                        }
+                        let i = input("Select authentication group")?.parse::<usize>()?;
+                        p.auth_group = groups
+                            .get(i.wrapping_sub(1))
+                            .and_then(|g| g.as_str())
+                            .context("invalid group")?
+                            .into();
+                    }
+                }
                 if p.protocol == "atrust" {
                     let opts = info["methods"]
                         .as_array()
@@ -344,7 +380,7 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
             {
                 p.username = input("Username")?
             }
-            let bind = if let Some(s) = &a.listen {
+            let mut bind = if let Some(s) = &a.listen {
                 listen(s)?
             } else {
                 (10808..=10908)
@@ -355,6 +391,12 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
                     })
                     .context("no free proxy port")?
             };
+            if wizard && a.listen.is_none() {
+                let choice = input(&format!("Loopback proxy port [{}]", bind.port()))?;
+                if !choice.is_empty() {
+                    bind = listen(&choice)?;
+                }
+            }
             ensure!(
                 !c.listeners.contains_key(&name),
                 "listener name already used"
@@ -376,9 +418,21 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
     if let Some(n) = &added
         && !a.skip_login
     {
-        let p = c.profile(n)?;
-        login_with(a, &c, n, false).await?;
-        ensure!(p.state_path(n).is_some(), "missing state file");
+        let session = login_with(a, &c, n, false)
+            .await?
+            .context("setup requires offline authentication")?;
+        if let crate::session::Backend::Atrust(client) = &session.backend
+            && std::io::stdin().is_terminal()
+            && !a.non_interactive
+        {
+            let p = c.profiles.get_mut(n).unwrap();
+            auth::confirm_nodes(n, p, client.endpoints(None)?, input).await?;
+        }
+        session.closed.cancel();
+    }
+    if wizard && !running && !a.no_start && !a.install_service {
+        a.install_service =
+            input("Register a user login service? [y/N]")?.eq_ignore_ascii_case("y");
     }
     save(path, c.yaml()?.as_bytes())?;
     if running {
@@ -389,7 +443,26 @@ pub async fn manage(a: &mut Args, path: &Path) -> Result<()> {
         daemon::start(&c, path).await?
     }
     if let Some(n) = added {
-        show(&c, Some(&n), false, a.json).await?;
+        if !running && !a.no_start {
+            daemon::control(&c, json!({"action":"ensure","via":n}))
+                .await
+                .context("configuration saved, service could not restore the VPN")?;
+        }
+        if wizard && input("Configure a new SSH alias? [y/N]")?.eq_ignore_ascii_case("y") {
+            let name = input("SSH alias")?;
+            let host = input("SSH host")?;
+            let user = input("SSH username")?;
+            let port = input("SSH port [22]")?;
+            crate::alias::Alias {
+                name: &name,
+                via: &n,
+                host: &host,
+                user: &user,
+                port: if port.is_empty() { 22 } else { port.parse()? },
+            }
+            .install(&home(), path)?;
+        }
+        show(&c, Some(&n), !running && !a.no_start, a.json).await?;
     }
     Ok(())
 }

@@ -59,7 +59,7 @@ pub async fn resolve(c: &Config, h: &str, port: u16, via: &str, policy: &str) ->
     for (i, r) in c
         .policies
         .get(policy)
-        .context("unknown policy")?
+        .with_context(|| format!("unknown policy {policy:?}"))?
         .rules
         .iter()
         .enumerate()

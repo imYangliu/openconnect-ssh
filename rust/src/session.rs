@@ -159,10 +159,16 @@ impl Session {
         })
     }
     pub async fn dial(&self, h: &str, port: u16) -> Result<Stream> {
-        tokio::select! {_=self.closed.cancelled()=>bail!("VPN session closed"),s=async{match &self.backend{
-        Backend::Cisco(t)=>Ok(Box::new(t.dial(h,port).await?) as Stream),
-        Backend::Atrust(a)=>a.dial(h,port).await
-        }}=>s}
+        let dial = async {
+            match &self.backend {
+                Backend::Cisco(t) => Ok(Box::new(t.dial(h, port).await?) as Stream),
+                Backend::Atrust(a) => a.dial(h, port).await,
+            }
+        };
+        tokio::select! {
+            _ = self.closed.cancelled() => bail!("VPN session closed"),
+            s = dial => s
+        }
     }
 }
 pub struct Runtime {
@@ -391,7 +397,12 @@ impl Runtime {
                 stats: Arc::default(),
             });
         }
-        let session = self.get(via, "dial", "", false).await?;
+        let session = match self.get(via, "dial", "", false).await {
+            Err(e) if e.to_string() == "login required" => bail!(
+                "VPN {via}: VPN authentication expired or missing; run och login or och setup"
+            ),
+            v => v?,
+        };
         let stream = session.dial(h, port).await?;
         Ok(Connection {
             stream,

@@ -1,3 +1,4 @@
+mod alias;
 mod atrust;
 mod auth;
 mod browser;
@@ -145,6 +146,10 @@ async fn run(mut a: Args) -> Result<()> {
         return Ok(());
     }
     if a.command == "auth-info" {
+        ensure!(
+            a.args.is_empty(),
+            "auth-info requires --server URL and no positional arguments"
+        );
         let info = auth::discover(
             a.server.as_deref().context("--server required")?,
             &a.protocol,
@@ -162,6 +167,29 @@ async fn run(mut a: Args) -> Result<()> {
     if a.command == "doctor" {
         return doctor(&a, &path).await;
     }
+    ensure!(
+        matches!(
+            a.command.as_str(),
+            "service"
+                | "serve"
+                | "start"
+                | "stop"
+                | "restart"
+                | "status"
+                | "logs"
+                | "tray"
+                | "login"
+                | "logout"
+                | "connect"
+                | "disconnect"
+                | "reconnect"
+                | "proxy-command"
+                | "forward"
+                | "ping"
+                | "tcping"
+        ),
+        "unknown command; run och --help"
+    );
     let c = Config::load(&path)?;
     if a.command == "service" {
         a.command = a.one()?.to_string();
@@ -199,7 +227,10 @@ async fn run(mut a: Args) -> Result<()> {
     match a.command.as_str() {
         "serve" => daemon::serve(c).await?,
         "start" => daemon::start(&c, &path).await?,
-        "stop" => daemon::stop(&c).await?,
+        "stop" => {
+            daemon::stop(&c).await?;
+            println!("{{}}")
+        }
         "restart" => {
             daemon::stop(&c).await?;
             daemon::start(&c, &path).await?;
@@ -427,35 +458,96 @@ async fn probe(a: &Args, c: &Config) -> Result<()> {
     );
     Ok(())
 }
+async fn diagnose(a: &Args, path: &std::path::Path, duration: Duration) -> Result<Value> {
+    let c = Config::load(path)?;
+    let modes = [
+        a.via.is_some(),
+        !a.policy.is_empty(),
+        !a.ssh.is_empty(),
+        a.forward.is_some(),
+    ];
+    ensure!(
+        modes.into_iter().filter(|x| *x).count() <= 1,
+        "select one diagnostic mode"
+    );
+    let mut report = json!({
+        "version":1,"source":"foreground","ok":true,
+        "checks":[{"stage":"config","state":"ok","message":"configuration valid"}]
+    });
+    let stage = if let Some(n) = &a.forward {
+        ensure!(a.args.is_empty(), "unexpected forward arguments");
+        let f = c
+            .forwards
+            .get(n)
+            .context("unknown forwarding rule")?
+            .clone();
+        forward::run(c, vec![f], true).await?;
+        "forward"
+    } else if !a.ssh.is_empty() {
+        ensure!(a.args.len() <= 1, "--ssh accepts at most one target");
+        forward::probe(&c, &a.ssh, a.args.first().map(String::as_str)).await?;
+        "ssh"
+    } else if a.via.is_some() || !a.policy.is_empty() {
+        let (h, p) = a.target()?;
+        if a.via() == "direct" {
+            tokio::net::TcpStream::connect((h, p)).await?;
+            "target_tcp"
+        } else {
+            let r = control(
+                &c,
+                json!({
+                    "action":"diagnose","host":h,"port":p.to_string(),
+                    "via":a.via(),"policy":a.policy,"timeout":duration.as_nanos()as u64
+                }),
+            )
+            .await?;
+            ensure!(
+                r["diagnostic"]["ok"].is_boolean(),
+                "unsupported diagnostic protocol"
+            );
+            return Ok(r["diagnostic"].clone());
+        }
+    } else {
+        ensure!(a.args.is_empty(), "provide --via or --policy");
+        let s = control(&c, json!({"action":"status"})).await?;
+        report["profiles"] = s["profiles"].clone();
+        report["listeners"] = s["listeners"].clone();
+        let warnings = [
+            ("config_stale", s["config_stale"] == true),
+            (
+                "version_mismatch",
+                s["version"].as_str().is_some_and(|v| v != VERSION),
+            ),
+        ];
+        for (code, warn) in warnings {
+            if warn {
+                report["checks"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"stage":"daemon","code":code,"state":"warn","message":code}));
+            }
+        }
+        "daemon"
+    };
+    report["checks"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"stage":stage,"state":"ok","message":"check succeeded"}));
+    Ok(report)
+}
+
 async fn doctor(a: &Args, path: &std::path::Path) -> Result<()> {
     let duration = a.timeout.unwrap_or(Duration::from_secs(10));
-    let result=timeout(duration,async{
- let c=Config::load(path)?;
- ensure!(usize::from(a.via.is_some())+usize::from(!a.policy.is_empty())+usize::from(!a.ssh.is_empty())+usize::from(a.forward.is_some())<=1,"select one diagnostic mode");
- let mut report=json!({"version":1,"source":"foreground","ok":true,"checks":[{"stage":"config","state":"ok","message":"configuration valid"}]});
- let stage=if let Some(n)=&a.forward{
- let f=c.forwards.get(n).context("unknown forwarding rule")?.clone();
- forward::run(c,vec![f],true).await?;"forward"
- }else if !a.ssh.is_empty(){
- ensure!(a.args.len()<=1,"--ssh accepts at most one target");
- forward::probe(&c,&a.ssh,a.args.first().map(String::as_str)).await?;"ssh"
- }else if a.via.is_some()||!a.policy.is_empty(){
- let(h,p)=a.target()?;
- if a.via()=="direct"{tokio::net::TcpStream::connect((h,p)).await?;"target_tcp"}else{
- let r=control(&c,json!({"action":"diagnose","host":h,"port":p.to_string(),"via":a.via(),"policy":a.policy,"timeout":duration.as_nanos()as u64})).await?;
- ensure!(r["diagnostic"]["ok"].is_boolean(),"unsupported diagnostic protocol");
- return Ok::<Value,anyhow::Error>(r["diagnostic"].clone())
- }
- }else{
- ensure!(a.args.is_empty(),"provide --via or --policy");
- let s=control(&c,json!({"action":"status"})).await?;
- report["profiles"]=s["profiles"].clone();report["listeners"]=s["listeners"].clone();
- for (code,warn) in [("config_stale",s["config_stale"]==true),("version_mismatch",s["version"].as_str().is_some_and(|v|v!=VERSION))]{if warn{report["checks"].as_array_mut().unwrap().push(json!({"stage":"daemon","code":code,"state":"warn","message":code}))}}
- "daemon"
- };
- report["checks"].as_array_mut().unwrap().push(json!({"stage":stage,"state":"ok","message":"check succeeded"}));Ok(report)
- }).await.context("diagnostic timed out").and_then(|v|v);
-    let r=result.unwrap_or_else(|e|json!({"ok":false,"version":1,"checks":[{"stage":"doctor","state":"failed","message":e.to_string()}]}));
+    let result = timeout(duration, diagnose(a, path, duration))
+        .await
+        .context("diagnostic timed out")
+        .and_then(|v| v);
+    let r = result.unwrap_or_else(|e| {
+        json!({
+            "ok":false,"version":1,
+            "checks":[{"stage":"doctor","state":"failed","message":e.to_string()}]
+        })
+    });
     if a.json {
         println!("{r}")
     } else {
