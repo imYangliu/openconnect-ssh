@@ -38,7 +38,7 @@ func TestYAMLDefaultProfile(t *testing.T) {
 	const body = "profiles:\n  campus:\n    protocol: anyconnect\n    server: https://vpn.invalid\n"
 	for _, name := range []string{"campus", "direct", "missing"} {
 		path := filepath.Join(t.TempDir(), "test.yaml")
-		if err := os.WriteFile(path, []byte("default_profile: "+name+"\n"+body), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(testSocket()+"default_profile: "+name+"\n"+body), 0600); err != nil {
 			t.Fatal(err)
 		}
 		c, err := Load(path)
