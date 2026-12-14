@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/tunless/internal/routing"
 )
 
 const maxSOCKSUDPDatagram = 65507

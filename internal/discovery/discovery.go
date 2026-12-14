@@ -92,10 +92,10 @@ func (c Client) request(ctx context.Context, method, endpoint string, body []byt
 	if err != nil {
 		return nil, 0, errors.New("invalid discovery request")
 	}
-	req.Header.Set("User-Agent", "OCH authentication discovery")
+	req.Header.Set("User-Agent", "Tunless authentication discovery")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/xml")
-		req.Header.Set("User-Agent", "AnyConnect-compatible OCH")
+		req.Header.Set("User-Agent", "AnyConnect-compatible Tunless")
 	}
 	response, err := client.Do(req)
 	if err != nil {

@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func workspace(t *testing.T) string {
 	t.Helper()
-	p, e := os.MkdirTemp(testutil.TempRoot(), "och-setup-")
+	p, e := os.MkdirTemp(testutil.TempRoot(), "tunless-setup-")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -31,7 +31,7 @@ func discovered(context.Context, string, string) (discovery.Result, error) {
 	return discovery.Result{Server: "https://vpn.example.com", Protocol: "atrust", Detected: true, Methods: []discovery.Method{{Type: "auth/cas", Domain: "campus", Name: "SSO", Supported: true}, {Type: "auth/qrcode", Name: "QR"}}}, nil
 }
 func fixtureRunner(home string, output *bytes.Buffer) *Runner {
-	return &Runner{Home: home, Executable: filepath.Join(home, "opt/och"), Input: strings.NewReader(""), Output: output, Discover: discovered}
+	return &Runner{Home: home, Executable: filepath.Join(home, "opt/tunless"), Input: strings.NewReader(""), Output: output, Discover: discovered}
 }
 func TestSetupPreservesExistingConfigAndKeepsStateOutsideRepository(t *testing.T) {
 	home := workspace(t)
@@ -105,7 +105,7 @@ func TestSetupWritesManagedPathsAndOmitsDefaultSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Profiles["campus"] != bootstrapped || c.Socket != filepath.Join(home, "run", "och.sock") {
+	if c.Profiles["campus"] != bootstrapped || c.Socket != filepath.Join(home, "run", "tunless.sock") {
 		t.Fatal("generated configuration changed the resolved profile or default socket")
 	}
 }
@@ -257,7 +257,7 @@ func TestSSHConfigPreservesExistingAndDoesNotOverwriteAlias(t *testing.T) {
 	os.Mkdir(dir, 0700)
 	old := []byte("Host personal\n  HostName personal.invalid\n")
 	os.WriteFile(filepath.Join(dir, "config"), old, 0600)
-	err := WriteSSH(home, filepath.Join(home, "path with spaces/och"), filepath.Join(home, "path/config.yaml"), "campus", "campus-server", "server.internal.example", "student", "22")
+	err := WriteSSH(home, filepath.Join(home, "path with spaces/tunless"), filepath.Join(home, "path/config.yaml"), "campus", "campus-server", "server.internal.example", "student", "22")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestSSHConfigPreservesExistingAndDoesNotOverwriteAlias(t *testing.T) {
 	if !bytes.HasSuffix(b, old) || !bytes.HasPrefix(b, []byte(sshInclude(home)+"\n")) {
 		t.Fatal(string(b))
 	}
-	if err = WriteSSH(home, filepath.Join(home, "path/och"), filepath.Join(home, "path/config.yaml"), "campus", "personal", "other.example", "student", "22"); err == nil {
+	if err = WriteSSH(home, filepath.Join(home, "path/tunless"), filepath.Join(home, "path/config.yaml"), "campus", "personal", "other.example", "student", "22"); err == nil {
 		t.Fatal("overwrote existing alias")
 	}
 }

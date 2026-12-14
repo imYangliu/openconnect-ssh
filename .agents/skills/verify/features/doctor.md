@@ -1,6 +1,6 @@
 # Doctor 诊断
 
-`och doctor` 输出分阶段检查结果，默认文本，可使用 `--json`。
+`tunless doctor` 输出分阶段检查结果，默认文本，可使用 `--json`。
 
 ## Sub-features
 
@@ -12,7 +12,7 @@
 
 ## How to get to it (user POV)
 
-运行 `och doctor` 读取状态。使用 `--via NAME HOST PORT`、`--policy NAME HOST PORT`、`--ssh NAME [TARGET]` 或 `--forward NAME` 主动检查。`--json --timeout 10s` 可控制输出和网络检查预算。
+运行 `tunless doctor` 读取状态。使用 `--via NAME HOST PORT`、`--policy NAME HOST PORT`、`--ssh NAME [TARGET]` 或 `--forward NAME` 主动检查。`--json --timeout 10s` 可控制输出和网络检查预算。
 
 ## Driving it with isolated tests
 

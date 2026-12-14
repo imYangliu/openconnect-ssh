@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 func Dial(ctx context.Context, path string) (net.Conn, error) {
@@ -25,7 +25,7 @@ func Listen(path string) (listener net.Listener, release func(), errOut error) {
 	}
 	lock, err := privatefs.Lock(path + ".lock")
 	if errors.Is(err, privatefs.ErrBusy) {
-		return nil, nil, errors.New("OCH is already serving this socket")
+		return nil, nil, errors.New("Tunless is already serving this socket")
 	}
 	if err != nil {
 		return nil, nil, err

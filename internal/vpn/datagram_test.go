@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -132,7 +132,7 @@ func packetTestDNS(t *testing.T, remote *packetSession) *atomic.Int32 {
 			}
 			question := request.Questions[0]
 			response := dnsmessage.Message{Header: dnsmessage.Header{ID: request.ID, Response: true, Authoritative: true, RecursionAvailable: true}, Questions: request.Questions}
-			if question.Name.String() == "och.fixture.invalid." || question.Name.String() == "localhost." {
+			if question.Name.String() == "tunless.fixture.invalid." || question.Name.String() == "localhost." {
 				queries.Add(1)
 				if question.Type == dnsmessage.TypeA {
 					response.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: question.Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 10}, Body: &dnsmessage.AResource{A: remote.addresses[0].As4()}}}
@@ -172,7 +172,7 @@ func TestNativePacketDomainsUseTunnelDNS(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	m := packetTestManager(t, a)
-	c, err := m.DialNetwork(ctx, "fixture", "udp", "och.fixture.invalid:5354")
+	c, err := m.DialNetwork(ctx, "fixture", "udp", "tunless.fixture.invalid:5354")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestNativePacketDomainsUseTunnelDNS(t *testing.T) {
 		t.Fatal("UDP domain did not query the tunnel DNS fixture")
 	}
 	before := queries.Load()
-	result, err := m.Ping(ctx, "fixture", "och.fixture.invalid", 7)
+	result, err := m.Ping(ctx, "fixture", "tunless.fixture.invalid", 7)
 	if err != nil || result.Address != b.addresses[0].String() {
 		t.Fatalf("domain ping = %+v, err=%v", result, err)
 	}
@@ -318,7 +318,7 @@ func TestNativePacketDNSCancellationKeepsSessionHealthy(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		c, err := m.DialNetwork(ctx, "fixture", "udp", "och.fixture.invalid:53")
+		c, err := m.DialNetwork(ctx, "fixture", "udp", "tunless.fixture.invalid:53")
 		if c != nil {
 			c.Close()
 		}

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/proxy"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/proxy"
 )
 
 type DialFunc func(context.Context, string, string) (net.Conn, error)

@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func TestGatewayNameAndCollision(t *testing.T) {

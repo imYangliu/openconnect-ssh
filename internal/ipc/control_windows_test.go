@@ -13,7 +13,7 @@ import (
 )
 
 func TestPipeIdentityAndExclusiveOwner(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "windows 用户", "Run", "och.sock")
+	path := filepath.Join(t.TempDir(), "windows 用户", "Run", "tunless.sock")
 	name, me, err := pipeIdentity(path)
 	if err != nil {
 		t.Fatal(err)

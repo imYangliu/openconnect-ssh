@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func TestLoginIPCTransfersChallengeAndCallback(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-login-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-login-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock")}
 	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)
@@ -98,12 +98,12 @@ func TestLoginIPCInstallsSharedSessionAndSanitizesFactoryErrors(t *testing.T) {
 	}
 }
 func TestLoginClientCancellationClosesExchange(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-login-cancel-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-login-cancel-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock")}
 	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)
@@ -146,12 +146,12 @@ func TestLoginIPCPreservesSafeFailureCategory(t *testing.T) {
 }
 
 func TestLoginPasswordUsesPrivateIPCWithoutEcho(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-pass-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-pass-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock")}
 	listener, release, err := ipc.Listen(c.Socket)
 	if err != nil {
 		t.Fatal(err)

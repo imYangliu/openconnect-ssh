@@ -9,15 +9,15 @@ import (
 )
 
 func TestWindowsLogonTask(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "OCH 测试 & data")
-	exe := filepath.Join(root, "och.exe")
+	root := filepath.Join(t.TempDir(), "Tunless 测试 & data")
+	exe := filepath.Join(root, "tunless.exe")
 	path := filepath.Join(root, "campus.yaml")
 	task, err := newTask(exe, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tray, err := taskFor(filepath.Join(root, "och-tray.exe"), path, true)
-	if err != nil || tray.name == task.name || strings.Contains(tray.document, "service start") || !strings.Contains(tray.document, "och-tray.exe") || !strings.Contains(tray.document, "--config") {
+	tray, err := taskFor(filepath.Join(root, "tunless-tray.exe"), path, true)
+	if err != nil || tray.name == task.name || strings.Contains(tray.document, "service start") || !strings.Contains(tray.document, "tunless-tray.exe") || !strings.Contains(tray.document, "--config") {
 		t.Fatal("tray and daemon definitions must be separate", err)
 	}
 	if !task.matches(task.document) || task.matches(strings.Replace(task.document, task.name, "unrelated", 1)) {
@@ -34,7 +34,7 @@ func TestWindowsLogonTask(t *testing.T) {
 		}
 	}
 	// TASK_VALIDATE_ONLY does not create or modify any task.
-	if os.Getenv("OCH_TEST_SCHEDULER") == "1" {
+	if os.Getenv("TUNLESS_TEST_SCHEDULER") == "1" {
 		ctx := context.Background()
 		if err = tray.apply(ctx, taskValidate); err != nil {
 			t.Fatal("tray logon XML", err)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/testutil"
 	"io"
 	"net"
 	"os"
@@ -17,7 +17,7 @@ import (
 
 func controlFixture(t *testing.T, handle func(net.Conn)) config.Config {
 	t.Helper()
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-control-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-control-")
 	if err != nil {
 		t.Fatal(err)
 	}

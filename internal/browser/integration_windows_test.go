@@ -17,8 +17,8 @@ import (
 // Exercise real Edge/Chrome against a synthetic, loopback-only CAS gateway.
 // Only this disposable profile trusts the test server's exact public key.
 func TestWindowsBrowsers(t *testing.T) {
-	if os.Getenv("OCH_TEST_BROWSERS") != "1" {
-		t.Skip("set OCH_TEST_BROWSERS=1 to run installed browsers in isolated headless profiles")
+	if os.Getenv("TUNLESS_TEST_BROWSERS") != "1" {
+		t.Skip("set TUNLESS_TEST_BROWSERS=1 to run installed browsers in isolated headless profiles")
 	}
 	seen := map[string]bool{}
 	for _, exe := range windowsCandidates() {

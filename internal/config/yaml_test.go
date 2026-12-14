@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestYAMLConfigStrictAndPrivateErrors(t *testing.T) {

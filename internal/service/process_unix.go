@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 func configureChild(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
@@ -46,7 +46,7 @@ func Install(ctx context.Context, executable, configPath string) error {
 		return err
 	}
 	if runtime.GOOS == "darwin" {
-		logs := filepath.Join(home, ".config", "och", "logs")
+		logs := filepath.Join(home, ".config", "tunless", "logs")
 		if err = os.MkdirAll(logs, 0700); err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func registered(exe, path string) (string, bool, error) {
 		return file, false, err
 	}
 	if !bytes.Equal(got, want) {
-		return file, false, errors.New("user service definition differs from this OCH installation; leaving it untouched")
+		return file, false, errors.New("user service definition differs from this Tunless installation; leaving it untouched")
 	}
 	return file, true, nil
 }
@@ -150,7 +150,7 @@ func Uninstall(ctx context.Context, exe, path string) error {
 		return err
 	}
 	if !ok {
-		return errors.New("no OCH user service for this configuration")
+		return errors.New("no Tunless user service for this configuration")
 	}
 	cmd := exec.CommandContext(ctx, "systemctl", "--user", "disable", "--now", Label(path)+".service")
 	if runtime.GOOS == "darwin" {

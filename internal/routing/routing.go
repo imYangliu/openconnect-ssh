@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/dialplan"
 )
 
 type Request struct {

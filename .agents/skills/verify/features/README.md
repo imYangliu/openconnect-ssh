@@ -1,4 +1,4 @@
-# 原生 OCH Feature Map
+# 原生 Tunless Feature Map
 
 此目录描述原生重写，替代旧版外部 OpenConnect 的验证地图。已实现不等于真实网关已验证。执行结果见[验证记录](../verification.md)，后续以新的 report.json 为准。
 

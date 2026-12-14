@@ -14,10 +14,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/journal"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/journal"
 	"golang.org/x/term"
 )
 
@@ -62,7 +62,7 @@ func syncWarnings(r daemon.Reply, path string) []diagnostic.Check {
 	if r.ConfigStale != nil && *r.ConfigStale {
 		checks = append(checks, diagnostic.Check{Stage: "config_sync", State: "warn", Code: "config_stale",
 			Message: "Saved VPN settings differ from the running service.",
-			Advice:  fmt.Sprintf("Run och restart --config %s to apply them. Restarting interrupts active connections.", cliQuote(path))})
+			Advice:  fmt.Sprintf("Run tunless restart --config %s to apply them. Restarting interrupts active connections.", cliQuote(path))})
 	}
 	if r.VersionMismatch {
 		checks = append(checks, diagnostic.Check{Stage: "version", State: "warn", Code: "version_mismatch",
@@ -80,7 +80,7 @@ func writeSyncWarnings(out io.Writer, r daemon.Reply, path string) {
 
 func formatStatus(r, prev daemon.Reply, now time.Time, elapsed time.Duration, configPath string) string {
 	var s strings.Builder
-	fmt.Fprintf(&s, "OCH %s   •   running   •   uptime %s\n\n", label(r.Version), since(r.Started, now))
+	fmt.Fprintf(&s, "Tunless %s   •   running   •   uptime %s\n\n", label(r.Version), since(r.Started, now))
 	writeSyncWarnings(&s, r, configPath)
 	w := tabwriter.NewWriter(&s, 0, 4, 3, ' ', 0)
 	fmt.Fprintln(w, "PROFILE\tPROTOCOL\tSTATE\tTCP\tUDP\tECHO\tSENT\tRECEIVED\tIN STATE")
@@ -113,7 +113,7 @@ func formatStatus(r, prev daemon.Reply, now time.Time, elapsed time.Duration, co
 	}
 	for _, name := range sortedKeys(r.Details) {
 		if r.Details[name].State == "login_required" {
-			fmt.Fprintf(&s, "\nSign in with och login --config %s --via %s\n", cliQuote(configPath), cliQuote(name))
+			fmt.Fprintf(&s, "\nSign in with tunless login --config %s --via %s\n", cliQuote(configPath), cliQuote(name))
 		}
 	}
 	return s.String()
@@ -131,7 +131,7 @@ func statusCommand(ctx context.Context, args []string, out io.Writer, terminal b
 		return e
 	}
 	if fs.NArg() != 0 || *text && *asJSON || *interval < 250*time.Millisecond || *interval > time.Minute || *count < 0 || !*watch && *count != 0 {
-		return errors.New("use och status [--json | --text] [--watch [--interval 1s] [--count N]]")
+		return errors.New("use tunless status [--json | --text] [--watch [--interval 1s] [--count N]]")
 	}
 	jsonMode := *asJSON || !terminal && !*text && !*watch
 	var prev daemon.Reply
@@ -186,7 +186,7 @@ func logsCommand(ctx context.Context, args []string) error {
 		return e
 	}
 	if fs.NArg() != 0 || *tail < 1 || *tail > 10000 {
-		return errors.New("use och logs [--path] [--tail 1..10000] [--follow]")
+		return errors.New("use tunless logs [--path] [--tail 1..10000] [--follow]")
 	}
 	c, e := loadConfig(*path)
 	if e != nil {

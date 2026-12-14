@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/proxy"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/proxy"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )

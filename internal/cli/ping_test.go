@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 )
@@ -62,12 +62,12 @@ func cliEchoPing(ctx context.Context, network, address string) (net.Conn, error)
 
 func cliPingConfig(t *testing.T, dial func(context.Context, string, string) (net.Conn, error)) (config.Config, string) {
 	t.Helper()
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-cli-ping-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-ping-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	c := config.Config{Socket: filepath.Join(dir, "och.sock"), Profiles: map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://vpn.invalid"}}}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock"), Profiles: map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://vpn.invalid"}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	ready := make(chan struct{})
@@ -100,8 +100,8 @@ func cliPingConfig(t *testing.T, dial func(context.Context, string, string) (net
 }
 
 func TestPingCLICompiled(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "och.exe")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/och")
+	binary := filepath.Join(t.TempDir(), "tunless.exe")
+	build := exec.Command("go", "build", "-o", binary, "../../cmd/tunless")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 var sshName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
@@ -81,7 +81,7 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 	if e != nil && !os.IsNotExist(e) {
 		return e
 	}
-	managed := filepath.Join(dir, "och.d")
+	managed := filepath.Join(dir, "tunless.d")
 	if i, e := os.Lstat(managed); e == nil && (!i.IsDir() || i.Mode()&os.ModeSymlink != 0) {
 		return errors.New("SSH managed directory must not be a symlink")
 	} else if e != nil && !os.IsNotExist(e) {
@@ -149,7 +149,7 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 		if strings.EqualFold(fields[0], "Host") || strings.EqualFold(fields[0], "Match") {
 			break
 		}
-		if strings.TrimSpace(line) == include || strings.TrimSpace(line) == "Include ~/.ssh/och.d/*.config" {
+		if strings.TrimSpace(line) == include || strings.TrimSpace(line) == "Include ~/.ssh/tunless.d/*.config" {
 			present = true
 		}
 	}
@@ -172,7 +172,7 @@ func WriteSSH(home, executable, configPath, via, alias, host, user, port string)
 }
 
 func writeNewAtomic(path string, data []byte) error {
-	f, e := privatefs.Temp(filepath.Dir(path), ".och-ssh-")
+	f, e := privatefs.Temp(filepath.Dir(path), ".tunless-ssh-")
 	if e != nil {
 		return e
 	}
@@ -192,7 +192,7 @@ func writeNewAtomic(path string, data []byte) error {
 
 func sshInclude(home string) string {
 	if runtime.GOOS == "windows" {
-		return "Include \"" + filepath.ToSlash(filepath.Join(home, ".ssh", "och.d", "*.config")) + "\""
+		return "Include \"" + filepath.ToSlash(filepath.Join(home, ".ssh", "tunless.d", "*.config")) + "\""
 	}
-	return "Include ~/.ssh/och.d/*.config"
+	return "Include ~/.ssh/tunless.d/*.config"
 }

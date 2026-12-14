@@ -146,7 +146,7 @@ func (w *winTray) update(v View, force bool) bool {
 }
 func (w *winTray) balloon(text string) {
 	d := iconData{Window: w.hwnd, ID: 1, Flags: nifInfo, InfoFlags: 1}
-	utfText(d.Title[:], "OCH")
+	utfText(d.Title[:], "Tunless")
 	utfText(d.Info[:], text)
 	shell(nimModify, &d)
 }
@@ -271,7 +271,7 @@ func nativeRun(a *app, test bool) error {
 	if err := windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module); err != nil {
 		return err
 	}
-	cls := windowClass{Instance: uintptr(module), Proc: windows.NewCallback(w.windowProc), Name: ptr("OCH.StatusWindow")}
+	cls := windowClass{Instance: uintptr(module), Proc: windows.NewCallback(w.windowProc), Name: ptr("Tunless.StatusWindow")}
 	cls.Size = uint32(unsafe.Sizeof(cls))
 	atom, _, e := user.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&cls)))
 	if atom == 0 {
@@ -279,7 +279,7 @@ func nativeRun(a *app, test bool) error {
 	}
 	defer user.NewProc("UnregisterClassW").Call(atom, uintptr(module))
 	w.taskbar, _, _ = user.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(ptr("TaskbarCreated"))))
-	w.hwnd, _, e = user.NewProc("CreateWindowExW").Call(0, atom, uintptr(unsafe.Pointer(ptr("OCH"))), 0, 0, 0, 0, 0, 0, 0, uintptr(module), 0)
+	w.hwnd, _, e = user.NewProc("CreateWindowExW").Call(0, atom, uintptr(unsafe.Pointer(ptr("Tunless"))), 0, 0, 0, 0, 0, 0, 0, uintptr(module), 0)
 	if w.hwnd == 0 {
 		return e
 	}
@@ -303,13 +303,13 @@ func nativeRun(a *app, test bool) error {
 			return err
 		}
 		user.NewProc("DestroyMenu").Call(menu)
-		if os.Getenv("OCH_TEST_SHELL") == "1" {
+		if os.Getenv("TUNLESS_TEST_SHELL") == "1" {
 			v := demoView()
 			if !w.update(v, true) {
 				return errors.New("cannot register with the Windows notification area")
 			}
 			v.State = "ready"
-			v.Tip = "OCH test"
+			v.Tip = "Tunless test"
 			if !w.update(v, false) {
 				return errors.New("cannot update notification icon")
 			}
@@ -412,7 +412,7 @@ func runCLI(exe string, args []string, interactive bool) error {
 		return err
 	}
 	if code != 0 {
-		return errors.New("OCH command failed")
+		return errors.New("Tunless command failed")
 	}
 	return nil
 }

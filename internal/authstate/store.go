@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 const maxSize = 2 << 20
@@ -136,7 +136,7 @@ func (s *Store) Save(data []byte) error {
 	if err != nil {
 		return err
 	}
-	f, err := privatefs.Temp(filepath.Dir(s.path), ".och-auth-")
+	f, err := privatefs.Temp(filepath.Dir(s.path), ".tunless-auth-")
 	if err != nil {
 		return errors.New("cannot write authentication state")
 	}

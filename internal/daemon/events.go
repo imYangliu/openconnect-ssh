@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/imyangliu/openconnect-ssh/internal/journal"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/journal"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func observeEvents(socket string, m *vpn.Manager) func() {
 	log, err := journal.New(socket)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "OCH event log unavailable; check private runtime directory permissions")
+		fmt.Fprintln(os.Stderr, "Tunless event log unavailable; check private runtime directory permissions")
 		return func() {}
 	}
 	events := make(chan vpn.Event, 128)
@@ -22,7 +22,7 @@ func observeEvents(socket string, m *vpn.Manager) func() {
 		warned := false
 		for event := range events {
 			if err := log.Record(event.Name, event.State, event.Reason); err != nil && !warned {
-				fmt.Fprintln(os.Stderr, "OCH event log write failed")
+				fmt.Fprintln(os.Stderr, "Tunless event log write failed")
 				warned = true
 			}
 		}

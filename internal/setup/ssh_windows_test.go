@@ -19,7 +19,7 @@ func TestWindowsSSHConfigKeepsUserEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(alias string) error {
-		return WriteSSH(home, filepath.Join(home, "OCH tools", "och.exe"), filepath.Join(home, "VPN 100%", "config.yaml"), "campus", alias, "fixture.invalid", "student", "22")
+		return WriteSSH(home, filepath.Join(home, "Tunless tools", "tunless.exe"), filepath.Join(home, "VPN 100%", "config.yaml"), "campus", alias, "fixture.invalid", "student", "22")
 	}
 	for _, alias := range []string{"personal", "CON", "NUL", "invalid alias"} {
 		if err := write(alias); err == nil {
@@ -38,8 +38,8 @@ func TestWindowsSSHConfigKeepsUserEdits(t *testing.T) {
 	if e != nil || !bytes.HasSuffix(data, old) || bytes.Count(data, []byte("Include ")) != 1 || !bytes.Contains(data, []byte(".config\"\r\n")) {
 		t.Fatalf("SSH config changed unexpectedly: %s", data)
 	}
-	managed, e := os.ReadFile(filepath.Join(dir, "och.d", "lab.config"))
-	if e != nil || !bytes.Contains(managed, []byte("100%%/config.yaml\"")) || !bytes.Contains(managed, []byte("/OCH tools/och.exe\"")) {
+	managed, e := os.ReadFile(filepath.Join(dir, "tunless.d", "lab.config"))
+	if e != nil || !bytes.Contains(managed, []byte("100%%/config.yaml\"")) || !bytes.Contains(managed, []byte("/Tunless tools/tunless.exe\"")) {
 		t.Fatalf("invalid ProxyCommand quoting: %s", managed)
 	}
 }

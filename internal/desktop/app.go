@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/journal"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/journal"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/service"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 type app struct {
@@ -30,8 +30,8 @@ type app struct {
 }
 
 func Run(args []string) error {
-	flags := flag.NewFlagSet("och-tray", flag.ContinueOnError)
-	path := flags.String("config", config.DefaultPath(), "OCH YAML file")
+	flags := flag.NewFlagSet("tunless-tray", flag.ContinueOnError)
+	path := flags.String("config", config.DefaultPath(), "Tunless YAML file")
 	test := flags.Bool("self-test", false, "validate native icons and menus, then quit")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -47,7 +47,7 @@ func Run(args []string) error {
 	if err != nil {
 		return err
 	}
-	cli := "och"
+	cli := "tunless"
 	if runtime.GOOS == "windows" {
 		cli += ".exe"
 	}
@@ -147,7 +147,7 @@ func (a *app) dispatch(action Action) {
 		a.snapshot.busy = ""
 		a.mu.Unlock()
 		if err != nil {
-			a.message("操作未完成，请运行 och doctor 检查配置和登录状态。")
+			a.message("操作未完成，请运行 tunless doctor 检查配置和登录状态。")
 		}
 		select {
 		case a.refresh <- struct{}{}:

@@ -11,7 +11,7 @@ ProxyCommand 通过共享服务连接目标。
 
 ## How to get to it (user POV)
 
-`och proxy-command --via NAME HOST PORT` 或 `--policy NAME`；OpenSSH 的 ProxyCommand 调用该入口。
+`tunless proxy-command --via NAME HOST PORT` 或 `--policy NAME`；OpenSSH 的 ProxyCommand 调用该入口。
 
 ## Driving it with isolated tests
 

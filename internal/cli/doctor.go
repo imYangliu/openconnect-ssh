@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/routing"
 )
 
 type doctorOptions struct {
@@ -93,7 +93,7 @@ func runDoctor(ctx context.Context, path string, out io.Writer, o doctorOptions)
 				}
 				if strings.Contains(probeErr.Error(), "unknown action") || strings.Contains(probeErr.Error(), "does not support diagnostics") {
 					code = "daemon_unsupported"
-					advice = "Restart the OCH daemon with the current build to enable doctor."
+					advice = "Restart the Tunless daemon with the current build to enable doctor."
 				}
 				report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "failed", Code: code, Message: probeErr.Error(), Advice: advice})
 			} else {
@@ -101,7 +101,7 @@ func runDoctor(ctx context.Context, path string, out io.Writer, o doctorOptions)
 				report.Route = result.Route
 				for i := range result.Checks {
 					if result.Checks[i].Code == "login_required" && result.Route != nil {
-						result.Checks[i].Advice = fmt.Sprintf("Run och login --config %s --via %s.", cliQuote(path), cliQuote(result.Route.Via))
+						result.Checks[i].Advice = fmt.Sprintf("Run tunless login --config %s --via %s.", cliQuote(path), cliQuote(result.Route.Via))
 					}
 				}
 				report.Checks = append(report.Checks, result.Checks...)
@@ -110,7 +110,7 @@ func runDoctor(ctx context.Context, path string, out io.Writer, o doctorOptions)
 	case o.ssh != "":
 		p, ok := c.SSH[o.ssh]
 		if !ok {
-			report.Checks = append(report.Checks, diagnostic.Check{Stage: "ssh", State: "failed", Code: "unknown_ssh", Message: "No native SSH profile with that name exists in the OCH YAML."})
+			report.Checks = append(report.Checks, diagnostic.Check{Stage: "ssh", State: "failed", Code: "unknown_ssh", Message: "No native SSH profile with that name exists in the Tunless YAML."})
 			break
 		}
 		if doctorNeedsService(ctx, c, path, p.Via, &report) {
@@ -124,7 +124,7 @@ func runDoctor(ctx context.Context, path string, out io.Writer, o doctorOptions)
 	case o.forward != "":
 		rule, ok := c.Forwards[o.forward]
 		if !ok {
-			report.Checks = append(report.Checks, diagnostic.Check{Stage: "forward", State: "failed", Code: "unknown_forward", Message: "No forwarding rule with that name exists in the OCH YAML."})
+			report.Checks = append(report.Checks, diagnostic.Check{Stage: "forward", State: "failed", Code: "unknown_forward", Message: "No forwarding rule with that name exists in the Tunless YAML."})
 			break
 		}
 		via := rule.Via
@@ -159,7 +159,7 @@ func doctorStatus(ctx context.Context, c config.Config, path string, report *dia
 		} else if diagnostic.NetworkCode(err) == "timeout" || diagnostic.NetworkCode(err) == "canceled" {
 			code = diagnostic.NetworkCode(err)
 		}
-		report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "failed", Code: code, Message: "The configured OCH service did not answer its status request.", Advice: fmt.Sprintf("Run och serve --config %s, or inspect the existing service.", cliQuote(path))})
+		report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "failed", Code: code, Message: "The configured Tunless service did not answer its status request.", Advice: fmt.Sprintf("Run tunless serve --config %s, or inspect the existing service.", cliQuote(path))})
 		return false
 	}
 	report.Profiles = reply.Profiles
@@ -175,7 +175,7 @@ func printDoctor(out io.Writer, report diagnostic.Report, jsonOutput bool) error
 			return err
 		}
 	} else {
-		fmt.Fprintf(out, "OCH doctor (source: %s)\n", report.Source)
+		fmt.Fprintf(out, "Tunless doctor (source: %s)\n", report.Source)
 		for _, check := range report.Checks {
 			fmt.Fprintf(out, "[%s] %s: %s\n", check.State, check.Stage, check.Message)
 			if check.Advice != "" {

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/imyangliu/openconnect-ssh/internal/authstate"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/authstate"
+	"github.com/imyangliu/tunless/internal/config"
 	"github.com/mythologyli/zju-connect/client/atrust/auth"
 )
 
-var ErrLoginRequired = errors.New("VPN authentication expired or missing; run och login or och setup")
+var ErrLoginRequired = errors.New("VPN authentication expired or missing; run tunless login or tunless setup")
 
 type nativeStateKey struct{}
 type nativeState struct {

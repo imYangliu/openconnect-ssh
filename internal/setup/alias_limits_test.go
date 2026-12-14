@@ -12,17 +12,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite(t *testing.T) {
-	if os.Getenv("OCH_TEST_RECURSIVE_SETUP") != "1" {
+	if os.Getenv("TUNLESS_TEST_RECURSIVE_SETUP") != "1" {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite$")
-		cmd.Env = append(os.Environ(), "OCH_TEST_RECURSIVE_SETUP=1")
+		cmd.Env = append(os.Environ(), "TUNLESS_TEST_RECURSIVE_SETUP=1")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			if len(output) > 4000 {
@@ -36,7 +36,7 @@ func TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite(t *testing.T) {
 	home := workspace(t)
 	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
-	data := []byte("socket: " + filepath.Join(home, "run", "och.sock") + "\nprofiles:\n  real:\n    protocol: anyconnect\n    server: https://real.invalid\n<<:\n  profiles: &unused\n    self: *unused\n")
+	data := []byte("socket: " + filepath.Join(home, "run", "tunless.sock") + "\nprofiles:\n  real:\n    protocol: anyconnect\n    server: https://real.invalid\n<<:\n  profiles: &unused\n    self: *unused\n")
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,14 +58,14 @@ func TestSetupRejectsShadowedRecursiveAliasWithoutOverwrite(t *testing.T) {
 }
 
 func TestSetupBoundsShadowedAcyclicAliases(t *testing.T) {
-	mode := os.Getenv("OCH_TEST_SETUP_ALIAS_LIMIT")
+	mode := os.Getenv("TUNLESS_TEST_SETUP_ALIAS_LIMIT")
 	if mode == "" {
 		for _, kind := range []string{"expansion", "depth", "scalar-size", "ordinary"} {
 			t.Run(kind, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSetupBoundsShadowedAcyclicAliases$")
-				cmd.Env = append(os.Environ(), "OCH_TEST_SETUP_ALIAS_LIMIT="+kind)
+				cmd.Env = append(os.Environ(), "TUNLESS_TEST_SETUP_ALIAS_LIMIT="+kind)
 				output, err := cmd.CombinedOutput()
 				if err != nil {
 					if len(output) > 4000 {
@@ -99,7 +99,7 @@ func TestSetupBoundsShadowedAcyclicAliases(t *testing.T) {
 			fmt.Fprintf(&hidden, "    n%d: &n%d [*n%d, *n%d]\n", i, i, i-1, i-1)
 		}
 	}
-	data := []byte("socket: " + filepath.Join(home, "run", "och.sock") + "\nprofiles:\n  real:\n    protocol: anyconnect\n    server: https://real.invalid\n<<:\n  profiles:\n" + hidden.String())
+	data := []byte("socket: " + filepath.Join(home, "run", "tunless.sock") + "\nprofiles:\n  real:\n    protocol: anyconnect\n    server: https://real.invalid\n<<:\n  profiles:\n" + hidden.String())
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}

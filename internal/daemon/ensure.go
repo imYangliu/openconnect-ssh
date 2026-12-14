@@ -2,8 +2,8 @@ package daemon
 
 import (
 	"context"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/routing"
 )
 
 func Ensure(ctx context.Context, c config.Config, via string) error {

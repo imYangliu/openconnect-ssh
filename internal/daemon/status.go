@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/buildinfo"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 // Status returns a single snapshot, including compatibility with v0.0.3.

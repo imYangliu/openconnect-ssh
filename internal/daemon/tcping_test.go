@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func TestTCPingIPCConnectsAndClosesWithoutData(t *testing.T) {
@@ -289,7 +289,7 @@ func TestTCPingRejectsOldAndMalformedProtocol(t *testing.T) {
 		`{"tcping_version":1,"tcping":{"address":"example.test:443","duration":-1}}`,
 		`{"tcping_version":1,"tcping":{"address":"example.test:443","duration":2000000000}}`,
 	} {
-		dir, err := os.MkdirTemp(testutil.TempRoot(), "och-tcping-old-")
+		dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-tcping-old-")
 		if err != nil {
 			t.Fatal(err)
 		}

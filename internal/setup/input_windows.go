@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/winconsole"
+	"github.com/imyangliu/tunless/internal/winconsole"
 )
 
 func readLine(ctx context.Context, input io.Reader) (string, error) {

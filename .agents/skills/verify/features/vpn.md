@@ -9,12 +9,12 @@
 - `logout` 已实现；关闭单个配置的连接并清理其缓存，保留其他配置。
 - `anyconnect` 已接入原生协议和用户态网络栈；一套既有校园网关凭据的真实认证及 SSH 目标连通性已验证，见验证记录。
 - `atrust` 已接入原生认证与数据通道；一套校园 CAS 配置已完成原生会话、SSH 登录与代理端到端验证，使用明确确认的通道证书。
-- `cas-login` 已实现独立 `och login --via NAME`、专用 Chromium 窗口、回调校验与共享会话交接；隔离测试通过。
+- `cas-login` 已实现独立 `tunless login --via NAME`、专用 Chromium 窗口、回调校验与共享会话交接；隔离测试通过。
 - `mfa-ui` 未实现其他通用认证 UI；学校 CAS 页面内的验证码/MFA 由用户完成。
 
 ## How to get to it (user POV)
 
-`och setup`、`och serve`、`och login --via NAME`、`och logout --via NAME`、`och status`、`och stop`；首个 profile 连接优先恢复有效认证状态。
+`tunless setup`、`tunless serve`、`tunless login --via NAME`、`tunless logout --via NAME`、`tunless status`、`tunless stop`；首个 profile 连接优先恢复有效认证状态。
 
 ## Driving it with isolated tests
 

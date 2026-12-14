@@ -27,7 +27,7 @@ type Options struct {
 	ProfileDirectory string
 }
 
-// OpenCAS opens an OCH-only Chromium window and returns an unconsumed CAS callback.
+// OpenCAS opens an Tunless-only Chromium window and returns an unconsumed CAS callback.
 // An empty ProfileDirectory uses temporary state; an explicit private directory retains cookies.
 func OpenCAS(ctx context.Context, loginURL string, options Options) (string, error) {
 	gateway, domain, err := parseLoginURL(loginURL)
@@ -47,7 +47,7 @@ func OpenCAS(ctx context.Context, loginURL string, options Options) (string, err
 	defer releaseProfile()
 	// A previous browser's ephemeral port must never be mistaken for this instance.
 	if err := os.Remove(filepath.Join(profile, "DevToolsActivePort")); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("cannot reset the OCH browser debugger state")
+		return "", errors.New("cannot reset the Tunless browser debugger state")
 	}
 	cmd := browserCommand(executable, profile)
 	done, stop, err := startBrowser(cmd)

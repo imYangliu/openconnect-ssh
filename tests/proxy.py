@@ -8,11 +8,11 @@ import tempfile
 import threading
 import time
 
-binary = pathlib.Path("build/bin/och").resolve()
-with tempfile.TemporaryDirectory(prefix="och-cli-") as work, socket.socket() as server:
+binary = pathlib.Path("build/bin/tunless").resolve()
+with tempfile.TemporaryDirectory(prefix="tunless-") as work, socket.socket() as server:
     root = pathlib.Path(work)
     config = root / "config.yaml"
-    config.write_text(f'socket: "{root / "och.sock"}"\npolicies:\n  local: {{}}\n')
+    config.write_text(f'socket: "{root / "tunless.sock"}"\npolicies:\n  local: {{}}\n')
     env = {"PATH": os.environ["PATH"], "HOME": work}
     server.bind(("127.0.0.1", 0))
     server.listen()
@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="och-cli-") as work, socket.socket() as 
                 if daemon.poll() is not None:
                     log.seek(0)
                     raise AssertionError(log.read())
-                if (root / "och.sock").exists():
+                if (root / "tunless.sock").exists():
                     break
                 time.sleep(0.05)
             else:
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="och-cli-") as work, socket.socket() as 
             subprocess.run([binary, "stop", "--config", config], capture_output=True,
                            env=env, timeout=5, check=True)
             assert daemon.wait(timeout=5) == 0
-            assert not (root / "och.sock").exists()
+            assert not (root / "tunless.sock").exists()
             assert not (root / ".ssh").exists()
         finally:
             if daemon.poll() is None:

@@ -68,7 +68,7 @@ func TestCASInvalidLoginAndSecretEnvironment(t *testing.T) {
 		}
 	}
 	t.Setenv("VPN_PASSWORD", "private-fixture")
-	t.Setenv("OCH_TOKEN", "private-fixture")
+	t.Setenv("TUNLESS_TOKEN", "private-fixture")
 	for _, value := range browserEnvironment() {
 		if strings.Contains(value, "private-fixture") {
 			t.Fatal("credential inherited by browser")
@@ -198,7 +198,7 @@ func TestBrowserCancellationRemovesPrivateProfile(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(root)
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "och-cas-browser-") {
+		if strings.HasPrefix(entry.Name(), "tunless-cas-browser-") {
 			t.Fatal("browser profile survived cleanup")
 		}
 	}

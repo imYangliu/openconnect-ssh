@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func TestMain(m *testing.M) {
@@ -44,7 +44,7 @@ func TestServiceDefinitionsContainOnlyPathsAndEscapeThem(t *testing.T) {
 		t.Skip("Unix unit paths; Windows XML is tested separately")
 	}
 	for _, platform := range []string{"darwin", "linux"} {
-		path, b, err := Definition(platform, "/tmp/user", "/tmp/with spaces%$value/och", "/tmp/config%$value.yaml")
+		path, b, err := Definition(platform, "/tmp/user", "/tmp/with spaces%$value/tunless", "/tmp/config%$value.yaml")
 		if err != nil || path == "" {
 			t.Fatal(path, err)
 		}
@@ -68,18 +68,18 @@ func TestServiceDefinitionsContainOnlyPathsAndEscapeThem(t *testing.T) {
 			}
 		}
 	}
-	if _, _, err := Definition("linux", "/tmp/home", "/tmp/och\nmalicious", "/tmp/config"); err == nil {
+	if _, _, err := Definition("linux", "/tmp/home", "/tmp/tunless\nmalicious", "/tmp/config"); err == nil {
 		t.Fatal("accepted multiline executable")
 	}
 }
 func TestStartUsesIsolatedDaemonAndStopsCleanly(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-start-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-start-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "config.yaml")
-	sock := filepath.Join(dir, "run", "och.sock")
+	sock := filepath.Join(dir, "run", "tunless.sock")
 	os.WriteFile(path, []byte("socket: "+sock+"\nprofiles: {}\n"), 0600)
 	c, err := config.Load(path)
 	if err != nil {
@@ -116,12 +116,12 @@ func TestStartUsesIsolatedDaemonAndStopsCleanly(t *testing.T) {
 	t.Fatal("daemon did not stop")
 }
 func TestStartRejectsPublicRuntimeFile(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-lock-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-lock-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock")}
 	os.WriteFile(c.Socket+".start.lock", nil, 0600)
 	testutil.Public(t, c.Socket+".start.lock")
 	err = Start(context.Background(), "/does/not/exist", "/does/not/exist", c)
@@ -134,12 +134,12 @@ func TestStopRequiresServingLockRelease(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows uses named pipes")
 	}
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-drain-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-drain-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	c := config.Config{Socket: filepath.Join(dir, "och.sock")}
+	c := config.Config{Socket: filepath.Join(dir, "tunless.sock")}
 	lock, err := privatefs.Lock(c.Socket + ".lock")
 	if err != nil {
 		t.Fatal(err)

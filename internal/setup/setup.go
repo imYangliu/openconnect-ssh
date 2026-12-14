@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/service"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -116,15 +116,15 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 			return err
 		}
 	} else {
-		c = config.Config{Socket: filepath.Join(filepath.Dir(path), "run", "och.sock")}
+		c = config.Config{Socket: filepath.Join(filepath.Dir(path), "run", "tunless.sock")}
 	}
 	running := service.IsRunning(ctx, c)
 	if running && !o.Quick {
 		if o.Server == "" && o.Name == "" && !o.NonInteractive && !o.InstallService && !o.NoStart && len(c.Profiles) > 0 {
-			fmt.Fprintln(r.Output, "OCH is already configured and running. Use och config show to view settings, or och add GATEWAY to add a VPN.")
+			fmt.Fprintln(r.Output, "Tunless is already configured and running. Use tunless config show to view settings, or tunless add GATEWAY to add a VPN.")
 			return nil
 		}
-		return errors.New("this configuration's service is running; stop it before setup or use och add GATEWAY for a new profile")
+		return errors.New("this configuration's service is running; stop it before setup or use tunless add GATEWAY for a new profile")
 	}
 	if o.Server == "" {
 		if o.NonInteractive {
@@ -347,7 +347,7 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 		return nil
 	}
 	if running {
-		fmt.Fprintln(r.Output, "Profile saved. Existing connections are unchanged. Restart with och service restart to load the new profile.")
+		fmt.Fprintln(r.Output, "Profile saved. Existing connections are unchanged. Restart with tunless service restart to load the new profile.")
 		return nil
 	}
 	install := o.InstallService
@@ -376,7 +376,7 @@ func (r *Runner) Run(ctx context.Context, o Options) error {
 		}
 		fmt.Fprintln(r.Output, "VPN ready. Saved authentication was restored by the background service.")
 	} else {
-		fmt.Fprintln(r.Output, "Authentication saved. Start the service with och serve --config <file>.")
+		fmt.Fprintln(r.Output, "Authentication saved. Start the service with tunless serve --config <file>.")
 	}
 	if !o.Quick {
 		fmt.Fprintf(r.Output, "Mixed proxy: %s (fixed VPN %s)\n", o.Listen, o.Name)
@@ -464,7 +464,7 @@ func (r *Runner) trustCertificates(ctx context.Context, certs []vpn.CertificateI
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	fmt.Fprintln(r.Output, "These private tunnel certificates are not trusted by the system. Confirm their fingerprints before trusting them only in OCH:")
+	fmt.Fprintln(r.Output, "These private tunnel certificates are not trusted by the system. Confirm their fingerprints before trusting them only in Tunless:")
 	for _, c := range certs {
 		fmt.Fprintf(r.Output, "  SHA-256 %s\n  Subject: %q\n  DNS: %q\n  Expires: %s\n", c.SHA256, c.Subject, strings.Join(c.DNSNames, ", "), c.NotAfter.Format("2006-01-02"))
 	}
@@ -667,7 +667,7 @@ func setNode(parent *yaml.Node, key string, value any) {
 	parent.Content = append(parent.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key, Tag: "!!str"}, &node)
 }
 func validateDraft(path string, data []byte) error {
-	f, e := privatefs.Temp(filepath.Dir(path), ".och-validate-")
+	f, e := privatefs.Temp(filepath.Dir(path), ".tunless-validate-")
 	if e != nil {
 		return e
 	}
@@ -691,7 +691,7 @@ func saveConfig(path string, data, original []byte, existed bool) error {
 	return writeAtomic(path, data)
 }
 func writeAtomic(path string, data []byte) error {
-	f, e := privatefs.Temp(filepath.Dir(path), ".och-write-")
+	f, e := privatefs.Temp(filepath.Dir(path), ".tunless-write-")
 	if e != nil {
 		return e
 	}

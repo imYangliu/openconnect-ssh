@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 )
 
 type Session interface {
@@ -18,8 +18,8 @@ type Session interface {
 type Factory func(context.Context, config.Profile) (Session, error)
 
 var (
-	ErrDisconnected = errors.New("VPN is paused; run och connect to resume")
-	ErrOffline      = errors.New("network is offline; OCH will retry when it returns")
+	ErrDisconnected = errors.New("VPN is paused; run tunless connect to resume")
+	ErrOffline      = errors.New("network is offline; Tunless will retry when it returns")
 	errStopping     = errors.New("session service is stopping")
 	errSuperseded   = errors.New("VPN operation superseded by a newer command")
 )

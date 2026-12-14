@@ -10,7 +10,7 @@ import (
 func TestMenuLoginAgentIsOptInAndOwned(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	exe := filepath.Join(home, "OCH & test.app", "Contents", "MacOS", "och-tray")
+	exe := filepath.Join(home, "Tunless & test.app", "Contents", "MacOS", "tunless-tray")
 	cfg := filepath.Join(home, "config.yaml")
 	file, doc, err := trayDefinition(exe, cfg)
 	if err != nil || !strings.Contains(string(doc), "&amp;") || !strings.HasPrefix(file, home+"/") {

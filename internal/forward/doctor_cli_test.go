@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -37,13 +37,13 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 	s := newSSHFixture(t, false)
 	target := responseServer(t)
 	host, port, _ := net.SplitHostPort(target)
-	root, err := os.MkdirTemp(testutil.TempRoot(), "och-doctor-cli-")
+	root, err := os.MkdirTemp(testutil.TempRoot(), "tunless-doctor-cli-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	binary := filepath.Join(root, "och.exe")
-	if body, err := exec.Command("go", "build", "-o", binary, "../../cmd/och").CombinedOutput(); err != nil {
+	binary := filepath.Join(root, "tunless.exe")
+	if body, err := exec.Command("go", "build", "-o", binary, "../../cmd/tunless").CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v %s", err, body)
 	}
 	home := filepath.Join(root, "home")
@@ -55,7 +55,7 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 	wrong := p
 	wrong.KnownHostsFile = filepath.Join(root, "unknown_hosts")
 	os.WriteFile(wrong.KnownHostsFile, nil, 0600)
-	c := config.Config{Socket: filepath.Join(root, "och.sock"), Profiles: map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://fixture.invalid"}, "needs-login": {Protocol: "anyconnect", Server: "https://login.invalid"}},
+	c := config.Config{Socket: filepath.Join(root, "tunless.sock"), Profiles: map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://fixture.invalid"}, "needs-login": {Protocol: "anyconnect", Server: "https://login.invalid"}},
 		Policies: map[string]config.Policy{"auto": {Rules: []config.Rule{{CIDR: "127.0.0.0/8", Via: "campus"}}}},
 		SSH:      map[string]config.SSHProfile{"compute": p, "wrong-key": wrong},
 		Forwards: map[string]config.Forward{
@@ -215,7 +215,7 @@ func TestCompiledCLIDoctorReportsActualChecks(t *testing.T) {
 	command := exec.Command(binary, "doctor", "--config", path)
 	command.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/nonexistent", "SSH_AUTH_SOCK="}
 	body, err := command.CombinedOutput()
-	if err != nil || !strings.Contains(string(body), "OCH doctor") || !strings.Contains(string(body), "observed state only") {
+	if err != nil || !strings.Contains(string(body), "Tunless doctor") || !strings.Contains(string(body), "observed state only") {
 		t.Fatalf("human output: %v %s", err, body)
 	}
 	oldPath := filepath.Join(root, "old.sock")

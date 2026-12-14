@@ -1,4 +1,4 @@
-// Package journal owns the bounded, private OCH lifecycle log. It accepts
+// Package journal owns the bounded, private Tunless lifecycle log. It accepts
 // only state transitions, never raw authentication or transport errors.
 package journal
 
@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 const (

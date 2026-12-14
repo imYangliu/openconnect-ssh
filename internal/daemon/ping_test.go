@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 )
@@ -177,12 +177,12 @@ func TestPingRejectsOldAndMalformedProtocol(t *testing.T) {
 		`{"ping_version":1,"ping":{"address":"invalid","sequence":1,"bytes":64,"rtt":1000}}`,
 		`{"ping_version":1,"ping":{"address":"192.0.2.9","sequence":2,"bytes":64,"rtt":1000}}`,
 	} {
-		dir, err := os.MkdirTemp("", "och-ping-old-")
+		dir, err := os.MkdirTemp("", "tunless-ping-old-")
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.RemoveAll(dir) })
-		path := filepath.Join(dir, "och.sock")
+		path := filepath.Join(dir, "tunless.sock")
 		listener, release, err := ipc.Listen(path)
 		if err != nil {
 			t.Fatal(err)

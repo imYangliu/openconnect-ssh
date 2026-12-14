@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 const pingProtocolVersion = 1
 
-var errPingProtocol = errors.New("daemon does not support this ping protocol; restart it with the current OCH build")
+var errPingProtocol = errors.New("daemon does not support this ping protocol; restart it with the current Tunless build")
 
 // ValidatePingTarget accepts an IP literal or an ASCII DNS hostname without a port.
 func ValidatePingTarget(host string) error {
@@ -137,7 +137,7 @@ func Ping(ctx context.Context, c config.Config, via, host string, sequence int, 
 	result := *reply.Ping
 	address, err := netip.ParseAddr(result.Address)
 	if err != nil || address.Zone() != "" || result.Sequence != sequence || result.Bytes <= 0 || result.RTT < 0 || result.RTT > timeout {
-		return vpn.PingResult{}, errors.New("daemon returned an invalid ping result; restart it with the current OCH build")
+		return vpn.PingResult{}, errors.New("daemon returned an invalid ping result; restart it with the current Tunless build")
 	}
 	return result, nil
 }

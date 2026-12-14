@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/service"
 )
 
-const serviceHelp = `  och service install --config FILE          Register a user login service
-  och service uninstall --config FILE        Remove automatic startup
-  och service start|stop|restart             Manage the background service
-  och service status [--json]                Check automatic startup and service status
+const serviceHelp = `  tunless service install --config FILE          Register a user login service
+  tunless service uninstall --config FILE        Remove automatic startup
+  tunless service start|stop|restart             Manage the background service
+  tunless service status [--json]                Check automatic startup and service status
 `
 
 func runService(ctx context.Context, action, path string, asJSON bool) error {
@@ -27,17 +27,17 @@ func runService(ctx context.Context, action, path string, asJSON bool) error {
 		if err = service.Uninstall(ctx, exe, path); err != nil {
 			return err
 		}
-		fmt.Println("OCH automatic startup removed.")
+		fmt.Println("Tunless automatic startup removed.")
 		return nil
 	case "install":
 		if err = service.Install(ctx, exe, path); err != nil {
 			return err
 		}
-		fmt.Println("OCH user service installed and started.")
+		fmt.Println("Tunless user service installed and started.")
 		return nil
 	case "start", "stop", "restart", "status":
 	default:
-		return errors.New("use och service install, uninstall, start, stop, restart or status")
+		return errors.New("use tunless service install, uninstall, start, stop, restart or status")
 	}
 	c, err := config.Load(path)
 	if err != nil {
@@ -63,7 +63,7 @@ func runService(ctx context.Context, action, path string, asJSON bool) error {
 		err = service.StartManaged(ctx, exe, path, c)
 	}
 	if err == nil {
-		fmt.Println("OCH service ready.")
+		fmt.Println("Tunless service ready.")
 	}
 	return err
 }

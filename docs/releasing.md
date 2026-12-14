@@ -1,4 +1,4 @@
-# 发布 OCH
+# 发布 Tunless
 
 版本号以 [internal/buildinfo/version.go](../internal/buildinfo/version.go) 的 `Version` 常量为准。只需要把版本更新和要发布的代码一起合入 `main`。不需要手工创建标签或配置个人访问令牌。
 

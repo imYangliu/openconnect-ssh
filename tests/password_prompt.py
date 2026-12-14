@@ -12,11 +12,11 @@ import termios
 import threading
 import time
 
-binary = pathlib.Path("build/bin/och").resolve()
+binary = pathlib.Path("build/bin/tunless").resolve()
 for cancel in (False, True):
-    with tempfile.TemporaryDirectory(prefix="och-password-", dir="/tmp") as work:
+    with tempfile.TemporaryDirectory(prefix="tunless-password-", dir="/tmp") as work:
         root = pathlib.Path(work)
-        address = root / "och.sock"
+        address = root / "tunless.sock"
         config = root / "config.yaml"
         config.write_text(f'socket: "{address}"\nprofiles:\n  campus:\n    protocol: anyconnect\n    server: https://vpn.invalid\n')
         observed = []

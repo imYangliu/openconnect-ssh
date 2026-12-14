@@ -1,4 +1,4 @@
-// Package service starts the user's OCH daemon without privileged network changes.
+// Package service starts the user's Tunless daemon without privileged network changes.
 package service
 
 import (
@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/journal"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/journal"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 func IsRunning(ctx context.Context, c config.Config) bool {
@@ -65,7 +65,7 @@ func Start(ctx context.Context, executable, configPath string, c config.Config) 
 	cmd.Stderr = log
 	configureChild(cmd)
 	if err = cmd.Start(); err != nil {
-		return errors.New("could not start OCH service")
+		return errors.New("could not start Tunless service")
 	}
 	// Reap while setup is running; a successful daemon outlives this command.
 	done := make(chan error, 1)
@@ -81,9 +81,9 @@ func Start(ctx context.Context, executable, configPath string, c config.Config) 
 			return ctx.Err()
 		case <-deadline.C:
 			terminate(cmd, done)
-			return errors.New("OCH service did not become ready; inspect runtime service.log")
+			return errors.New("Tunless service did not become ready; inspect runtime service.log")
 		case <-done:
-			return errors.New("OCH service exited before becoming ready; inspect runtime service.log")
+			return errors.New("Tunless service exited before becoming ready; inspect runtime service.log")
 		case <-tick.C:
 			if IsRunning(ctx, c) {
 				return nil
@@ -109,7 +109,7 @@ func WaitReady(ctx context.Context, c config.Config, timeout time.Duration) erro
 }
 func Label(configPath string) string {
 	sum := sha256.Sum256([]byte(configPath))
-	return fmt.Sprintf("dev.och.%x", sum[:6])
+	return fmt.Sprintf("dev.tunless.%x", sum[:6])
 }
 func Definition(goos, home, executable, configPath string) (string, []byte, error) {
 	if !filepath.IsAbs(executable) || !filepath.IsAbs(configPath) || strings.ContainsAny(executable+configPath, "\x00\r\n") {
@@ -119,7 +119,7 @@ func Definition(goos, home, executable, configPath string) (string, []byte, erro
 	switch goos {
 	case "darwin":
 		esc := func(s string) string { var b strings.Builder; xml.EscapeText(&b, []byte(s)); return b.String() }
-		logs := filepath.Join(home, ".config", "och", "logs")
+		logs := filepath.Join(home, ".config", "tunless", "logs")
 		text := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -136,7 +136,7 @@ func Definition(goos, home, executable, configPath string) (string, []byte, erro
 		quote := func(s string) string {
 			return strconv.Quote(strings.ReplaceAll(strings.ReplaceAll(s, "%", "%%"), "$", "$$"))
 		}
-		text := fmt.Sprintf("[Unit]\nDescription=OCH native VPN service\nAfter=network-online.target\n\n[Service]\nExecStart=%s serve --config %s\nRestart=on-failure\nRestartSec=5\nUMask=0077\n\n[Install]\nWantedBy=default.target\n", quote(executable), quote(configPath))
+		text := fmt.Sprintf("[Unit]\nDescription=Tunless native VPN service\nAfter=network-online.target\n\n[Service]\nExecStart=%s serve --config %s\nRestart=on-failure\nRestartSec=5\nUMask=0077\n\n[Install]\nWantedBy=default.target\n", quote(executable), quote(configPath))
 		return filepath.Join(home, ".config", "systemd", "user", label+".service"), []byte(text), nil
 	default:
 		return "", nil, errors.New("automatic user service installation supports macOS and Linux")
@@ -156,7 +156,7 @@ func Stop(ctx context.Context, c config.Config) error {
 	}
 	for {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("waiting for OCH shutdown: %w", err)
+			return fmt.Errorf("waiting for Tunless shutdown: %w", err)
 		}
 		if !running {
 			released, err := servingLockReleased(c.Socket)
@@ -166,7 +166,7 @@ func Stop(ctx context.Context, c config.Config) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("waiting for OCH shutdown: %w", ctx.Err())
+			return fmt.Errorf("waiting for Tunless shutdown: %w", ctx.Err())
 		case <-time.After(50 * time.Millisecond):
 			running = IsRunning(ctx, c)
 		}
@@ -191,7 +191,7 @@ func servingLockReleased(socket string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("checking OCH serving lock: %w", err)
+		return false, fmt.Errorf("checking Tunless serving lock: %w", err)
 	}
 	return true, lock.Close()
 }

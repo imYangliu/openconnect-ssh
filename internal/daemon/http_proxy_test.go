@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 )
 
 func TestHTTPProxyForwardsContinueAndFinalResponse(t *testing.T) {

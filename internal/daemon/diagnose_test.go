@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func hasDiagnostic(r diagnostic.Report, stage, state, code string) bool {
@@ -140,7 +140,7 @@ func TestDiagnoseDNSFailureDoesNotInitializeVPN(t *testing.T) {
 func TestDiagnoseRejectsOldOrEmptyProtocol(t *testing.T) {
 	for _, body := range []string{"{\"error\":\"unknown action\"}\n", "{\"diagnostic\":{}}\n"} {
 		t.Run(body, func(t *testing.T) {
-			dir, err := os.MkdirTemp(testutil.TempRoot(), "och-doc-")
+			dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-doc-")
 			if err != nil {
 				t.Fatal(err)
 			}

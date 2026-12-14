@@ -1,4 +1,4 @@
-// Package privatefs provides OCH's private state files, locks and durable replacements.
+// Package privatefs provides Tunless's private state files, locks and durable replacements.
 package privatefs
 
 import (

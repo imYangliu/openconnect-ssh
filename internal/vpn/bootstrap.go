@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 	"github.com/mythologyli/zju-connect/client/atrust"
 )
 
@@ -170,7 +170,7 @@ func writeBootstrapCertificates(path string, certificates []*x509.Certificate) e
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return errors.New("certificate destination is not a regular file")
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".och-certificates-")
+	f, err := os.CreateTemp(filepath.Dir(path), ".tunless-certificates-")
 	if err != nil {
 		return errors.New("cannot create certificate bundle")
 	}

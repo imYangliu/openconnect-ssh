@@ -2,4 +2,4 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 make -s build >&2
-exec ./build/bin/och "$@"
+exec ./build/bin/tunless "$@"

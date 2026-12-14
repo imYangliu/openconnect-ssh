@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 type demoSession struct{}
@@ -25,7 +25,7 @@ func (demoSession) DialContext(context.Context, string, string) (net.Conn, error
 }
 
 func TestTrayLifecycleDoesNotOwnDaemon(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-ui-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-ui-")
 	if err != nil {
 		t.Fatal(err)
 	}

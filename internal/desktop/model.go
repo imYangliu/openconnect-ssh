@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/buildinfo"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 type Action struct{ Kind, Value string }
@@ -137,11 +137,11 @@ func render(s snapshot) View {
 	if !s.configOK {
 		v.State = "unconfigured"
 	}
-	v.Tip = "OCH  ·  " + localized(v.State)
+	v.Tip = "Tunless  ·  " + localized(v.State)
 	if len(s.profiles) > 1 {
 		v.Tip += fmt.Sprintf("  ·  %d/%d", active, len(s.profiles))
 	}
-	add(line("OCH    " + buildinfo.Version + "    ·    " + localized(v.State)))
+	add(line("Tunless    " + buildinfo.Version + "    ·    " + localized(v.State)))
 	if s.busy != "" {
 		add(line(s.busy))
 	}

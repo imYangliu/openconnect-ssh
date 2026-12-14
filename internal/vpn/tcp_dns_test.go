@@ -32,7 +32,7 @@ func TestNativeTCPDomainUsesCancellableTunnelDNS(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	c, err := packetTestManager(t, a).DialNetwork(ctx, "fixture", "tcp", "och.fixture.invalid:2222")
+	c, err := packetTestManager(t, a).DialNetwork(ctx, "fixture", "tcp", "tunless.fixture.invalid:2222")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestNativeTCPDNSCancellation(t *testing.T) {
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
-		c, err := m.Dial(ctx, "fixture", "och.fixture.invalid:2222")
+		c, err := m.Dial(ctx, "fixture", "tunless.fixture.invalid:2222")
 		if c != nil {
 			c.Close()
 		}

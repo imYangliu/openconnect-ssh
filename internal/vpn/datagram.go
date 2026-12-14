@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
+	"github.com/imyangliu/tunless/internal/dialplan"
 )
 
 func (s *packetSession) dialTCP(ctx context.Context, address string) (net.Conn, error) {

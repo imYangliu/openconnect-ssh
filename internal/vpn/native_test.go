@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 	oc "github.com/sagernet/sing-openconnect"
 )
 
@@ -116,15 +116,15 @@ func testNativePacketStackTransfersTCP(t *testing.T, reconnecting bool) {
 	}
 }
 func TestNativeRejectsMissingCredentialsBeforeConnecting(t *testing.T) {
-	t.Setenv("OCH_TEST_MISSING_PASSWORD", "")
-	_, err := NewNativeSession(context.Background(), config.Profile{Protocol: "anyconnect", Server: "https://vpn.invalid", PasswordEnv: "OCH_TEST_MISSING_PASSWORD"})
+	t.Setenv("TUNLESS_TEST_MISSING_PASSWORD", "")
+	_, err := NewNativeSession(context.Background(), config.Profile{Protocol: "anyconnect", Server: "https://vpn.invalid", PasswordEnv: "TUNLESS_TEST_MISSING_PASSWORD"})
 	if err == nil {
 		t.Fatal("accepted empty configured secret")
 	}
 }
 
 func TestNativeRejectsUntrustedGatewayBeforeHTTP(t *testing.T) {
-	t.Setenv("OCH_TLS_FIXTURE_PASSWORD", "fixture")
+	t.Setenv("TUNLESS_TLS_FIXTURE_PASSWORD", "fixture")
 	for _, protocol := range []string{"anyconnect", "atrust"} {
 		t.Run(protocol, func(t *testing.T) {
 			var requests atomic.Int32
@@ -135,7 +135,7 @@ func TestNativeRejectsUntrustedGatewayBeforeHTTP(t *testing.T) {
 			defer server.Close()
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			session, err := NewNativeSession(ctx, config.Profile{Protocol: protocol, Server: server.URL, Username: "fixture", PasswordEnv: "OCH_TLS_FIXTURE_PASSWORD"})
+			session, err := NewNativeSession(ctx, config.Profile{Protocol: protocol, Server: server.URL, Username: "fixture", PasswordEnv: "TUNLESS_TLS_FIXTURE_PASSWORD"})
 			if session != nil {
 				session.Close()
 			}

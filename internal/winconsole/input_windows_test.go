@@ -17,11 +17,11 @@ import (
 // The child receives its own invisible console. Refuse to inject even test
 // keystrokes unless this process is the console's only attached process.
 func TestPrivateConsole(t *testing.T) {
-	if os.Getenv("OCH_TEST_PRIVATE_CONSOLE") != "1" {
+	if os.Getenv("TUNLESS_TEST_PRIVATE_CONSOLE") != "1" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPrivateConsole$", "-test.v")
-		cmd.Env = append(os.Environ(), "OCH_TEST_PRIVATE_CONSOLE=1")
+		cmd.Env = append(os.Environ(), "TUNLESS_TEST_PRIVATE_CONSOLE=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("isolated console: %v %s", err, out)

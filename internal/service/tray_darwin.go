@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/privatefs"
 )
 
 // This LaunchAgent is separate from the VPN daemon. Writing the definition

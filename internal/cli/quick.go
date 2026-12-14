@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/setup"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/setup"
 	"golang.org/x/term"
 )
 
@@ -71,14 +71,14 @@ func setupGateway(fs *flag.FlagSet, server string, add bool) (string, bool, erro
 		return fs.Arg(0), true, nil
 	}
 	if add && server == "" {
-		return "", false, errors.New("use och add GATEWAY [--name NAME] [--listen PORT]")
+		return "", false, errors.New("use tunless add GATEWAY [--name NAME] [--listen PORT]")
 	}
 	return server, add, nil
 }
 
-const configUsage = `och config show [NAME] [--json] [--config FILE]
-och config set NAME.listen PORT [--config FILE]
-och config set listeners.ID.listen ADDRESS [--config FILE]`
+const configUsage = `tunless config show [NAME] [--json] [--config FILE]
+tunless config set NAME.listen PORT [--config FILE]
+tunless config set listeners.ID.listen ADDRESS [--config FILE]`
 
 func configCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
@@ -127,7 +127,7 @@ func configCommand(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "Saved: %s = %s\n", label(result.Name), result.Address)
 		if result.Running {
 			absolute, _ := filepath.Abs(*path)
-			fmt.Fprintf(out, "Active connections were preserved. Apply with och service restart --config %s\n", cliQuote(absolute))
+			fmt.Fprintf(out, "Active connections were preserved. Apply with tunless service restart --config %s\n", cliQuote(absolute))
 		}
 		return nil
 	default:
@@ -166,7 +166,7 @@ func showConfig(out io.Writer, c config.Config, name string, asJSON bool) error 
 		return json.NewEncoder(out).Encode(rows)
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(out, "No VPN profiles. Run och setup GATEWAY.")
+		fmt.Fprintln(out, "No VPN profiles. Run tunless setup GATEWAY.")
 	}
 	for i, row := range rows {
 		if i > 0 {
@@ -193,12 +193,12 @@ func removeCommand(ctx context.Context, args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("use och remove NAME [--yes]")
+		return errors.New("use tunless remove NAME [--yes]")
 	}
 	name := fs.Arg(0)
 	if !*yes {
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
-			return errors.New("removal requires confirmation; use och remove NAME --yes")
+			return errors.New("removal requires confirmation; use tunless remove NAME --yes")
 		}
 		confirmed, err := setup.ConfirmRemoval(ctx, os.Stdin, os.Stderr, name)
 		if err != nil {

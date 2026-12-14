@@ -15,20 +15,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
-	"github.com/imyangliu/openconnect-ssh/internal/setup"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/service"
+	"github.com/imyangliu/tunless/internal/setup"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 // The wizard uses a loopback-only HTTPS fixture. The compiled background
 // process gets no password or token and must reopen the DPAPI file itself.
 func TestSetupRestoresInBackground(t *testing.T) {
-	exe := os.Getenv("OCH_TEST_EXE")
+	exe := os.Getenv("TUNLESS_TEST_EXE")
 	if exe == "" {
-		t.Skip("set OCH_TEST_EXE to the compiled Windows binary")
+		t.Skip("set TUNLESS_TEST_EXE to the compiled Windows binary")
 	}
 	home := filepath.Join(t.TempDir(), "测试 user")
 	testutil.Home(t, home)

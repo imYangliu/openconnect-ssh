@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/privatefs"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -20,7 +20,7 @@ func editConfig(ctx context.Context, path string, edit func(config.Config, *yaml
 		return err
 	}
 	if info, e := os.Lstat(path); e != nil || !info.Mode().IsRegular() {
-		return errors.New("configuration must be an existing regular file; run och setup first")
+		return errors.New("configuration must be an existing regular file; run tunless setup first")
 	}
 	lock, err := privatefs.Lock(path + ".setup.lock")
 	if err != nil {

@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/authstate"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/dialplan"
+	"github.com/imyangliu/tunless/internal/authstate"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/dialplan"
 	zclient "github.com/mythologyli/zju-connect/client"
 	"github.com/mythologyli/zju-connect/client/atrust"
 	"github.com/mythologyli/zju-connect/client/atrust/auth"

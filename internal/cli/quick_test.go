@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestQuickArguments(t *testing.T) {
@@ -74,7 +74,7 @@ func TestConfigSummaryNeverShowsSecrets(t *testing.T) {
 }
 
 func TestConfigCLIEditAndRemove(t *testing.T) {
-	dir, e := os.MkdirTemp(testutil.TempRoot(), "och-quick-")
+	dir, e := os.MkdirTemp(testutil.TempRoot(), "tunless-quick-")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -118,7 +118,7 @@ func TestConfigCLIEditAndRemove(t *testing.T) {
 }
 
 func TestCommandsRejectAmbiguousOrEmptyProfile(t *testing.T) {
-	dir, err := os.MkdirTemp(testutil.TempRoot(), "och-select-")
+	dir, err := os.MkdirTemp(testutil.TempRoot(), "tunless-select-")
 	if err != nil {
 		t.Fatal(err)
 	}

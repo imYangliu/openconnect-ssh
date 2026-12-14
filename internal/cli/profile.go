@@ -12,8 +12,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
 )
 
 func loadConfig(path string) (config.Config, error) {
@@ -74,7 +74,7 @@ func summarizeProfiles(c config.Config, r daemon.Reply, name string) []profileSu
 }
 
 func profileCommand(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "use och profile list | show NAME | add NAME [setup flags] | remove NAME --yes"
+	const usage = "use tunless profile list | show NAME | add NAME [setup flags] | remove NAME --yes"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(out, usage)
 		return nil

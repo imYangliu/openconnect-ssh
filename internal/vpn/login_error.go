@@ -19,7 +19,7 @@ type LoginError struct {
 }
 
 var loginDiagnostics = map[string]string{
-	"login_required":   "VPN authentication expired or missing; run och login",
+	"login_required":   "VPN authentication expired or missing; run tunless login",
 	"unknown":          "VPN authentication or tunnel setup failed",
 	"canceled":         "VPN login was canceled",
 	"timeout":          "VPN login timed out",

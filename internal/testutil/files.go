@@ -1,4 +1,4 @@
-// Package testutil supplies isolated homes and filesystem fixtures for OCH tests.
+// Package testutil supplies isolated homes and filesystem fixtures for Tunless tests.
 package testutil
 
 import (

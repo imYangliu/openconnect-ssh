@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/setup"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/setup"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -39,9 +39,9 @@ func (s localSession) DialContext(ctx context.Context, n, a string) (net.Conn, e
 func (localSession) Close() error { return nil }
 
 func TestWindowsOpenSSH(t *testing.T) {
-	binary := os.Getenv("OCH_TEST_EXE")
+	binary := os.Getenv("TUNLESS_TEST_EXE")
 	if binary == "" {
-		t.Skip("set OCH_TEST_EXE to the compiled Windows binary")
+		t.Skip("set TUNLESS_TEST_EXE to the compiled Windows binary")
 	}
 	sshExe := filepath.Join(os.Getenv("SystemRoot"), "System32", "OpenSSH", "ssh.exe")
 	if _, err := os.Stat(sshExe); err != nil {
@@ -58,7 +58,7 @@ func TestWindowsOpenSSH(t *testing.T) {
 	if err := os.Mkdir(home, 0700); err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(home, "och.exe")
+	exe := filepath.Join(home, "tunless.exe")
 	src, err := os.Open(binary)
 	if err != nil {
 		t.Fatal(err)
@@ -86,11 +86,11 @@ func TestWindowsOpenSSH(t *testing.T) {
 	}
 	defer ln.Close()
 	host, port, _ := net.SplitHostPort(ln.Addr().String())
-	if err = setup.WriteSSH(home, exe, path, "campus", "och-test", host, "fixture", port); err != nil {
+	if err = setup.WriteSSH(home, exe, path, "campus", "tunless-test", host, "fixture", port); err != nil {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(home, ".ssh", "config")
-	cmd := exec.CommandContext(ctx, sshExe, "-F", cfg, "-G", "och-test")
+	cmd := exec.CommandContext(ctx, sshExe, "-F", cfg, "-G", "tunless-test")
 	check, err := cmd.CombinedOutput()
 	if err != nil || !bytes.Contains(check, []byte("proxycommand ")) || !bytes.Contains(check, []byte("hostname 127.0.0.1")) {
 		t.Fatalf("Windows OpenSSH did not load the generated alias: %v\n%s", err, check)
@@ -166,7 +166,7 @@ func TestWindowsOpenSSH(t *testing.T) {
 					continue
 				}
 				r.Reply(true, nil)
-				fmt.Fprint(ch, "OCH-SSH-OK\n")
+				fmt.Fprint(ch, "TUNLESS-SSH-OK\n")
 				ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
 				ch.Close()
 				break
@@ -198,9 +198,9 @@ func TestWindowsOpenSSH(t *testing.T) {
 			t.Error("daemon did not stop")
 		}
 	}()
-	cmd = exec.CommandContext(ctx, sshExe, "-F", cfg, "-T", "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", "-o", "GlobalKnownHostsFile=none", "-o", "UserKnownHostsFile=\""+filepath.ToSlash(known)+"\"", "-i", identity, "och-test", "fixture")
+	cmd = exec.CommandContext(ctx, sshExe, "-F", cfg, "-T", "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", "-o", "GlobalKnownHostsFile=none", "-o", "UserKnownHostsFile=\""+filepath.ToSlash(known)+"\"", "-i", identity, "tunless-test", "fixture")
 	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "OCH-SSH-OK") {
+	if err != nil || !strings.Contains(string(out), "TUNLESS-SSH-OK") {
 		t.Fatalf("isolated OpenSSH failed: %v %s", err, out)
 	}
 	t.Log("Windows OpenSSH login via generated alias and ProxyCommand passed")

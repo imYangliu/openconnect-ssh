@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/testutil"
+	"github.com/imyangliu/tunless/internal/vpn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -37,13 +37,13 @@ func TestCompiledCLINativeForwardingThroughIPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(testutil.TempRoot(), "och-forward-cli-")
+	root, err := os.MkdirTemp(testutil.TempRoot(), "tunless-forward-cli-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	binary := filepath.Join(root, "och.exe")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/och")
+	binary := filepath.Join(root, "tunless.exe")
+	build := exec.Command("go", "build", "-o", binary, "../../cmd/tunless")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
@@ -53,7 +53,7 @@ func TestCompiledCLINativeForwardingThroughIPC(t *testing.T) {
 	}
 	p := s.profile
 	p.Via = "campus"
-	c := config.Config{Socket: filepath.Join(root, "och.sock"),
+	c := config.Config{Socket: filepath.Join(root, "tunless.sock"),
 		Profiles: map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://fixture.invalid"}},
 		SSH:      map[string]config.SSHProfile{"compute": p},
 		Forwards: map[string]config.Forward{

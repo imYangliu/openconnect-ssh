@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/imyangliu/openconnect-ssh/internal/cli"
+	"github.com/imyangliu/tunless/internal/cli"
 )
 
 func main() {
 	if err := cli.Run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "och:", err)
+		fmt.Fprintln(os.Stderr, "tunless:", err)
 		os.Exit(1)
 	}
 }

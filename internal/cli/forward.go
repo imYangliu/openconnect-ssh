@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/routing"
 )
 
 func forwardingRules(c config.Config, args []string, sshName, via string, reverse bool) (map[string]config.Forward, error) {

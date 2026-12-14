@@ -15,54 +15,54 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/browser"
-	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
-	"github.com/imyangliu/openconnect-ssh/internal/setup"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/browser"
+	"github.com/imyangliu/tunless/internal/buildinfo"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/service"
+	"github.com/imyangliu/tunless/internal/setup"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 const version = buildinfo.Version
 
-const help = `och — native VPN sessions and SSH routing
+const help = `tunless — native VPN sessions and SSH routing
 
-  och --version                              Show version and platform
-  och setup [GATEWAY]                         Quick setup or interactive wizard
-  och add GATEWAY [--name NAME] [--listen PORT]   Add another VPN
-  och config show [NAME] [--json]             Show saved settings without secrets
-  och config set NAME.listen PORT             Change the saved loopback proxy port
-  och remove NAME [--yes]                     Remove a VPN and its listeners
-  och auth-info --server URL                 Discover public authentication methods
-` + serviceHelp + `  och serve --config FILE                    Run the shared VPN service
-  och connect NAME                           Activate a VPN using saved authentication
-  och disconnect NAME                        Pause this VPN without clearing authentication
-  och reconnect NAME                         Replace this VPN session
-  och status [--json|--text] [--watch]       Inspect sessions, connections and bytes
-  och logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
-  och profile list|show|add|remove            Manage VPN profiles
-  och start|restart [--config FILE]           Start or restart the background service
-  och stop --config FILE                     Stop this service
-  och login [--via NAME] [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
-  och tray [--config FILE]                   Launch the optional desktop menu
-  och logout [--via NAME]                      Close this VPN and forget saved authentication
-  och proxy-command --config FILE --via NAME HOST PORT
-  och proxy-command --config FILE --policy NAME HOST PORT
-  och tcping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] HOST PORT
-  och ping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] IP_OR_DOMAIN
-  och doctor [--json] [--timeout 10s]         Check config and service state
-  och doctor --via NAME HOST PORT            Probe a fixed route
-  och doctor --policy NAME HOST PORT         Explain and probe the live route
-  och doctor --ssh NAME [TARGET]              Check native SSH and optional target
-  och doctor --forward NAME                  Check a saved forwarding rule
-  och forward [--config FILE] NAME...        Run saved TCP forwarding rules
-  och forward --ssh NAME LISTEN TARGET       Forward through native SSH
-  och forward --reverse --ssh NAME LISTEN TARGET
-  och forward --via NAME LISTEN TARGET       Forward directly through a VPN
+  tunless --version                              Show version and platform
+  tunless setup [GATEWAY]                         Quick setup or interactive wizard
+  tunless add GATEWAY [--name NAME] [--listen PORT]   Add another VPN
+  tunless config show [NAME] [--json]             Show saved settings without secrets
+  tunless config set NAME.listen PORT             Change the saved loopback proxy port
+  tunless remove NAME [--yes]                     Remove a VPN and its listeners
+  tunless auth-info --server URL                 Discover public authentication methods
+` + serviceHelp + `  tunless serve --config FILE                    Run the shared VPN service
+  tunless connect NAME                           Activate a VPN using saved authentication
+  tunless disconnect NAME                        Pause this VPN without clearing authentication
+  tunless reconnect NAME                         Replace this VPN session
+  tunless status [--json|--text] [--watch]       Inspect sessions, connections and bytes
+  tunless logs [--tail N] [--follow] [--path]     Inspect private lifecycle logs
+  tunless profile list|show|add|remove            Manage VPN profiles
+  tunless start|restart [--config FILE]           Start or restart the background service
+  tunless stop --config FILE                     Stop this service
+  tunless login [--via NAME] [--fresh] [--remember] [--browser PATH]       Authenticate or restore a VPN
+  tunless tray [--config FILE]                   Launch the optional desktop menu
+  tunless logout [--via NAME]                      Close this VPN and forget saved authentication
+  tunless proxy-command --config FILE --via NAME HOST PORT
+  tunless proxy-command --config FILE --policy NAME HOST PORT
+  tunless tcping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] HOST PORT
+  tunless ping [--via NAME] [--count 4] [--interval 1s] [--timeout 2s] IP_OR_DOMAIN
+  tunless doctor [--json] [--timeout 10s]         Check config and service state
+  tunless doctor --via NAME HOST PORT            Probe a fixed route
+  tunless doctor --policy NAME HOST PORT         Explain and probe the live route
+  tunless doctor --ssh NAME [TARGET]              Check native SSH and optional target
+  tunless doctor --forward NAME                  Check a saved forwarding rule
+  tunless forward [--config FILE] NAME...        Run saved TCP forwarding rules
+  tunless forward --ssh NAME LISTEN TARGET       Forward through native SSH
+  tunless forward --reverse --ssh NAME LISTEN TARGET
+  tunless forward --via NAME LISTEN TARGET       Forward directly through a VPN
 
 SOCKS5 and HTTP listeners use the fixed VPN profile in the configuration.
 Policies match domain/domain_suffix/CIDR in order; unmatched targets connect directly.
@@ -74,7 +74,7 @@ func Run(args []string) error {
 		return nil
 	}
 	if len(args) == 1 && (args[0] == "--version" || args[0] == "version") {
-		fmt.Printf("och %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("tunless %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return nil
 	}
 	if args[0] == "status" || args[0] == "logs" || args[0] == "profile" || args[0] == "config" || args[0] == "remove" {
@@ -148,9 +148,9 @@ func Run(args []string) error {
 		flags.StringVar(&forwardName, "forward", "", "saved forwarding rule to probe")
 	}
 	if command == "forward" || command == "doctor" {
-		flags.StringVar(&sshName, "ssh", "", "native SSH profile from OCH YAML")
+		flags.StringVar(&sshName, "ssh", "", "native SSH profile from Tunless YAML")
 		if command == "forward" {
-			flags.BoolVar(&reverse, "reverse", false, "listen on the SSH host and connect the target from OCH")
+			flags.BoolVar(&reverse, "reverse", false, "listen on the SSH host and connect the target from Tunless")
 		}
 	}
 	if command == "proxy-command" || command == "doctor" {
@@ -161,7 +161,7 @@ func Run(args []string) error {
 	}
 	if command == "login" {
 		flags.BoolVar(&fresh, "fresh", false, "replace the active session and authenticate without cached state")
-		flags.BoolVar(&remember, "remember", false, "retain a private OCH browser login profile")
+		flags.BoolVar(&remember, "remember", false, "retain a private Tunless browser login profile")
 	}
 	if command == "setup" || command == "auth-info" {
 		flags.StringVar(&server, "server", "", "HTTPS VPN gateway")
@@ -170,7 +170,7 @@ func Run(args []string) error {
 	var noRemember bool
 	if command == "setup" {
 		flags.Usage = func() {
-			fmt.Fprintf(flags.Output(), "Usage: och %s [GATEWAY] [flags]\nExample: och %s vpn.example.edu --listen 10808\n", args[0], args[0])
+			fmt.Fprintf(flags.Output(), "Usage: tunless %s [GATEWAY] [flags]\nExample: tunless %s vpn.example.edu --listen 10808\n", args[0], args[0])
 			flags.PrintDefaults()
 		}
 		flags.StringVar(&setupOptions.Name, "name", "", "VPN profile name")
@@ -189,7 +189,7 @@ func Run(args []string) error {
 	switch command {
 	case "tray", "connect", "disconnect", "reconnect", "serve", "status", "stop", "proxy-command", "login", "logout", "setup", "auth-info", "service", "forward", "doctor", "ping", "tcping":
 	default:
-		return errors.New("unknown command; run och --help")
+		return errors.New("unknown command; run tunless --help")
 	}
 	parse := flags.Parse
 	if command == "setup" {
@@ -266,7 +266,7 @@ func Run(args []string) error {
 	switch command {
 	case "connect", "disconnect", "reconnect":
 		if flags.NArg() != 1 {
-			return fmt.Errorf("use och %s NAME", command)
+			return fmt.Errorf("use tunless %s NAME", command)
 		}
 		name := flags.Arg(0)
 		if _, ok := c.Profiles[name]; !ok || name == "direct" {
@@ -337,7 +337,7 @@ func Run(args []string) error {
 		if flags.NArg() != 0 {
 			return errors.New("serve takes no positional arguments")
 		}
-		return daemon.Serve(ctx, c, vpn.NewNativeSession, func(map[string]string) { fmt.Fprintln(os.Stderr, "OCH ready:", c.Socket) })
+		return daemon.Serve(ctx, c, vpn.NewNativeSession, func(map[string]string) { fmt.Fprintln(os.Stderr, "Tunless ready:", c.Socket) })
 	case "stop":
 		if flags.NArg() != 0 {
 			return errors.New(command + " takes no positional arguments")

@@ -8,10 +8,10 @@ import (
 	"net"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 type loginMessage struct {
@@ -106,7 +106,7 @@ func Login(ctx context.Context, c config.Config, via string, options vpn.Bootstr
 	defer cancel()
 	conn, err := ipc.Dial(ctx, c.Socket)
 	if err != nil {
-		return errors.New("OCH service unavailable; start och serve before login")
+		return errors.New("Tunless service unavailable; start tunless serve before login")
 	}
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })

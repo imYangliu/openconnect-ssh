@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 type testSession struct {
@@ -59,12 +59,12 @@ func echoTarget(t *testing.T) string {
 func startDaemon(t *testing.T, c config.Config, factory vpn.Factory) (config.Config, map[string]string) {
 	t.Helper()
 	if c.Socket == "" {
-		dir, err := os.MkdirTemp("", "och-test-")
+		dir, err := os.MkdirTemp("", "tunless-test-")
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.RemoveAll(dir) })
-		c.Socket = filepath.Join(dir, "och.sock")
+		c.Socket = filepath.Join(dir, "tunless.sock")
 	}
 	if c.Profiles == nil {
 		c.Profiles = map[string]config.Profile{"campus": {Protocol: "anyconnect", Server: "https://vpn.invalid"}}
@@ -347,12 +347,12 @@ func TestStopAfterClientHalfCloseDoesNotWaitForTarget(t *testing.T) {
 				close(eof)
 				<-release
 			}()
-			dir, err := os.MkdirTemp("", "och-stop-")
+			dir, err := os.MkdirTemp("", "tunless-stop-")
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer os.RemoveAll(dir)
-			c := config.Config{Socket: filepath.Join(dir, "och.sock"), Profiles: map[string]config.Profile{"campus": {}}}
+			c := config.Config{Socket: filepath.Join(dir, "tunless.sock"), Profiles: map[string]config.Profile{"campus": {}}}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			ready := make(chan struct{})

@@ -12,7 +12,7 @@ import (
 
 func TestPersistentProfileRejectsFIFOMarkerWithoutWriter(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, ".och-profile")
+	path := filepath.Join(root, ".tunless-profile")
 	if err := syscall.Mkfifo(path, 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # UDP 与 VPN ping
 
-SOCKS5 UDP 和 `och ping` 复用后台的原生 VPN 会话，不创建系统 TUN 或修改路由。
+SOCKS5 UDP 和 `tunless ping` 复用后台的原生 VPN 会话，不创建系统 TUN 或修改路由。
 
 ## Sub-features
 
@@ -12,9 +12,9 @@ SOCKS5 UDP 和 `och ping` 复用后台的原生 VPN 会话，不创建系统 TUN
 
 ## How to get to it (user POV)
 
-运行 `och ping --via NAME IP_OR_DOMAIN`。默认尝试四次；参数须放在目标之前。UDP 客户端向现有 mixed 端口协商 SOCKS5 UDP ASSOCIATE，保持 TCP 控制连接打开。
+运行 `tunless ping --via NAME IP_OR_DOMAIN`。默认尝试四次；参数须放在目标之前。UDP 客户端向现有 mixed 端口协商 SOCKS5 UDP ASSOCIATE，保持 TCP 控制连接打开。
 
-运行 `och tcping --via NAME HOST PORT` 检查 TCP 端口，默认同样尝试四次。它不发送目标应用数据，也不使用 SSH 配置。
+运行 `tunless tcping --via NAME HOST PORT` 检查 TCP 端口，默认同样尝试四次。它不发送目标应用数据，也不使用 SSH 配置。
 
 ## Driving it with isolated tests
 

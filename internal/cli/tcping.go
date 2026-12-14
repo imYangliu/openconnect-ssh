@@ -8,8 +8,8 @@ import (
 	"net"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/daemon"
 )
 
 func runTCPing(ctx context.Context, c config.Config, options pingOptions, output io.Writer) error {

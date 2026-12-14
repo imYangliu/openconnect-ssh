@@ -8,9 +8,9 @@ import (
 	"net"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 var profileActions = map[string]string{"connect": "resume", "disconnect": "pause", "reconnect": "reconnect"}
@@ -30,10 +30,10 @@ func Control(ctx context.Context, c config.Config, action, name string) error {
 		conn.Close()
 	}
 	if reply.Error == "unknown action" {
-		return errors.New("old OCH service; restart with the current build")
+		return errors.New("old Tunless service; restart with the current build")
 	}
 	if reply.Code == "login_required" {
-		return fmt.Errorf("VPN authentication required; run och login --via %q", name)
+		return fmt.Errorf("VPN authentication required; run tunless login --via %q", name)
 	}
 	return err
 }
@@ -61,7 +61,7 @@ func (d *daemon) profileControl(ctx context.Context, conn net.Conn, request Requ
 		case errors.Is(err, context.DeadlineExceeded):
 			reply.Error = "VPN connection timed out"
 		default:
-			reply.Error = "VPN operation failed; check och status and och doctor"
+			reply.Error = "VPN operation failed; check tunless status and tunless doctor"
 		}
 		reply.Code = code
 	}

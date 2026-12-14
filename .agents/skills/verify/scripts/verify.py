@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run OCH's isolated verification and retain evidence outside scratch HOME."""
+"""Run Tunless's isolated verification and retain evidence outside scratch HOME."""
 import datetime
 import hashlib
 import json
@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[4]
 
 
 def main():
-    evidence = pathlib.Path(tempfile.mkdtemp(prefix="och-evidence-"))
+    evidence = pathlib.Path(tempfile.mkdtemp(prefix="tunless-evidence-"))
     print(f"Evidence: {evidence}", flush=True)
     report = {"started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "platform": platform.platform(), "commands": [], "passed": False}
@@ -37,14 +37,14 @@ def main():
 
     scratch = None
     try:
-        with tempfile.TemporaryDirectory(prefix="och-verify-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="tunless-verify-") as scratch:
             env["HOME"] = scratch
             env["TMPDIR"] = scratch
             run("launch", ["make", "build"])
-            binary = ROOT / "build/bin/och"
+            binary = ROOT / "build/bin/tunless"
             report["binary_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
             help_text = run("doctor", [str(binary), "--help"])
-            if "och proxy-command --config FILE" not in help_text:
+            if "tunless proxy-command --config FILE" not in help_text:
                 raise RuntimeError("Built binary does not expose the expected CLI")
             run("native-cli-journey", ["python3", "tests/proxy.py"])
             run("all-existing-checks", ["make", "check"])

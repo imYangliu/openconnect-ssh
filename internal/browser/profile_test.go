@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestProfilePersistenceAndEphemeralCleanup(t *testing.T) {
@@ -24,7 +24,7 @@ func TestProfilePersistenceAndEphemeralCleanup(t *testing.T) {
 		t.Fatal("temporary profile retained")
 	}
 
-	persistent := filepath.Join(t.TempDir(), "och-only")
+	persistent := filepath.Join(t.TempDir(), "tunless-only")
 	path, release, err := prepareProfile(persistent)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestProfilePersistenceAndEphemeralCleanup(t *testing.T) {
 }
 
 func TestPersistentProfileExclusiveUse(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "och-only")
+	path := filepath.Join(t.TempDir(), "tunless-only")
 	_, release, err := prepareProfile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -92,10 +92,10 @@ func TestPersistentProfileRejectsUnsafeLocations(t *testing.T) {
 }
 
 func TestPersistentProfileRejectsSymlinkLockAndMarker(t *testing.T) {
-	for _, name := range []string{".och-profile.lock", ".och-profile"} {
+	for _, name := range []string{".tunless-profile.lock", ".tunless-profile"} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			profile := filepath.Join(root, "och-only")
+			profile := filepath.Join(root, "tunless-only")
 			_, release, err := prepareProfile(profile)
 			if err != nil {
 				t.Fatal(err)
@@ -119,7 +119,7 @@ func TestPersistentProfileRejectsSymlinkLockAndMarker(t *testing.T) {
 
 func TestRememberedProfileSurvivesBrowserCancellation(t *testing.T) {
 	root := t.TempDir()
-	profile := filepath.Join(root, "och-only")
+	profile := filepath.Join(root, "tunless-only")
 	executable := fixtureBrowser(t)
 	_, release, err := prepareProfile(profile)
 	if err != nil {

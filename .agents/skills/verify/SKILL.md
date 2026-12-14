@@ -1,17 +1,17 @@
 ---
 name: verify
-description: Verify the native OCH daemon, SSH ProxyCommand, mixed SOCKS5/HTTP proxies and userspace VPN adapters using isolated loopback fixtures. Use for OCH behavior checks without credentials, system networking changes or personal SSH configuration.
+description: Verify the native Tunless daemon, SSH ProxyCommand, mixed SOCKS5/HTTP proxies and userspace VPN adapters using isolated loopback fixtures. Use for Tunless behavior checks without credentials, system networking changes or personal SSH configuration.
 ---
 
-# Verify native OCH
+# Verify native Tunless
 
 Read [the feature map](features/README.md). This skill targets the native rewrite, not v0. Run from the repository root.
 
 ## Launch
 
-Run `python3 .agents/skills/verify/scripts/verify.py`. It builds `cmd/och` into `build/bin/och`, checks CLI identity, drives the compiled daemon/ProxyCommand journey, and runs `make check`. Requires Go, make, Python 3 and Bash. Dependencies may download into the normal Go cache. No VPN service or credentials are required.
+Run `python3 .agents/skills/verify/scripts/verify.py`. It builds `cmd/tunless` into `build/bin/tunless`, checks CLI identity, drives the compiled daemon/ProxyCommand journey, and runs `make check`. Requires Go, make, Python 3 and Bash. Dependencies may download into the normal Go cache. No VPN service or credentials are required.
 
-Each run receives a temporary HOME and TMPDIR. Caller VPN variables and OCH settings are not inherited. Build output is shared within a checkout, so do not run simultaneous builds in the same checkout.
+Each run receives a temporary HOME and TMPDIR. Caller VPN variables and Tunless settings are not inherited. Build output is shared within a checkout, so do not run simultaneous builds in the same checkout.
 
 ## Doctor
 
@@ -25,7 +25,7 @@ Mocks are confined to VPN session creation; proxy and daemon tests use real loca
 
 ## Evidence
 
-The helper prints a new absolute `och-evidence-*` directory. `report.json` stores commands, exit codes, platform, timestamp, binary hash and cleanup flags. Numbered stdout/stderr files capture command results. Keep that location in the report. Temporary OS storage may be cleaned later; durable summaries belong in verification.md.
+The helper prints a new absolute `tunless-evidence-*` directory. `report.json` stores commands, exit codes, platform, timestamp, binary hash and cleanup flags. Numbered stdout/stderr files capture command results. Keep that location in the report. Temporary OS storage may be cleaned later; durable summaries belong in verification.md.
 
 A passing CLI fixture proves only the entry points it drives. Injected sessions do not prove AnyConnect/aTrust authentication. Packet-stack tests do not prove real gateway compatibility. Fresh-process state tests prove restore without credentials against local protocol fixtures. Real MFA, VPN DNS and TUN coexistence remain unverified unless explicitly tested with authorized infrastructure.
 
@@ -37,4 +37,4 @@ Fixtures stop only the daemon and services they create. The helper removes tempo
 
 `scripts/verify.py` is executable and uses the Python standard library. Invoke it with the command in Launch. When behavior changes, use `pstack:maintain-verification-skill` to reconcile the map and rerun affected journeys.
 
-For behavior-preserving refactors, retain a pre-change binary and run `python3 tests/equivalence.py /path/to/baseline-och build/bin/och`. It compares CLI outputs and isolated IPC/proxy journeys without real VPN credentials.
+For behavior-preserving refactors, retain a pre-change binary and run `python3 tests/equivalence.py /path/to/baseline-tunless build/bin/tunless`. It compares CLI outputs and isolated IPC/proxy journeys without real VPN credentials.

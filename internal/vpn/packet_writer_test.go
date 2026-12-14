@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/authstate"
+	"github.com/imyangliu/tunless/internal/authstate"
 )
 
 func TestPingCancelUnblocksWriterAndSkipsExpiredQueuedPacket(t *testing.T) {

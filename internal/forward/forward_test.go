@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/forward"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/testutil"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
@@ -151,8 +151,8 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 	s := newSSHFixture(t, false)
 	rejected := newSSHFixture(t, false)
 	target := responseServer(t)
-	t.Setenv("OCH_TEST_PASSPHRASE", "fixture-passphrase")
-	t.Setenv("OCH_TEST_SSH_PASSWORD", "fixture-password")
+	t.Setenv("TUNLESS_TEST_PASSPHRASE", "fixture-passphrase")
+	t.Setenv("TUNLESS_TEST_SSH_PASSWORD", "fixture-password")
 	block, err := ssh.MarshalPrivateKeyWithPassphrase(s.key, "fixture", []byte("fixture-passphrase"))
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 	if err := os.WriteFile(encrypted, pem.EncodeToMemory(block), 0600); err != nil {
 		t.Fatal(err)
 	}
-	agentRoot, err := os.MkdirTemp(testutil.TempRoot(), "och-agent-")
+	agentRoot, err := os.MkdirTemp(testutil.TempRoot(), "tunless-agent-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,10 +223,10 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 			switch mode {
 			case "encrypted-key":
 				p.IdentityFile = encrypted
-				p.KeyPassphraseEnv = "OCH_TEST_PASSPHRASE"
+				p.KeyPassphraseEnv = "TUNLESS_TEST_PASSPHRASE"
 			case "password":
 				p.IdentityFile = ""
-				p.PasswordEnv = "OCH_TEST_SSH_PASSWORD"
+				p.PasswordEnv = "TUNLESS_TEST_SSH_PASSWORD"
 			case "agent":
 				p.IdentityFile = ""
 				t.Setenv("SSH_AUTH_SOCK", l.Addr().String())
@@ -239,17 +239,17 @@ func TestEncryptedKeyPasswordAndAgentAuthentication(t *testing.T) {
 				t.Setenv("SSH_AUTH_SOCK", failedAgent.Addr().String())
 			case "password-failing-agent":
 				p.IdentityFile = ""
-				p.PasswordEnv = "OCH_TEST_SSH_PASSWORD"
+				p.PasswordEnv = "TUNLESS_TEST_SSH_PASSWORD"
 				t.Setenv("SSH_AUTH_SOCK", failedAgent.Addr().String())
 			case "key-stalled-agent":
 				t.Setenv("SSH_AUTH_SOCK", stalledAgent.Addr().String())
 			case "password-stalled-agent":
 				p.IdentityFile = ""
-				p.PasswordEnv = "OCH_TEST_SSH_PASSWORD"
+				p.PasswordEnv = "TUNLESS_TEST_SSH_PASSWORD"
 				t.Setenv("SSH_AUTH_SOCK", stalledAgent.Addr().String())
 			case "rejected-key-password":
 				p.IdentityFile = rejected.profile.IdentityFile
-				p.PasswordEnv = "OCH_TEST_SSH_PASSWORD"
+				p.PasswordEnv = "TUNLESS_TEST_SSH_PASSWORD"
 			}
 			c := config.Config{SSH: map[string]config.SSHProfile{"compute": p}}
 			events, _, _ := startForward(t, c, map[string]config.Forward{"test": {SSH: "compute", Listen: "127.0.0.1:0", Target: target}}, directDial)

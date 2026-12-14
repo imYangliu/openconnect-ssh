@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>dev.och.menubar</string>
-  <key>CFBundleName</key><string>OCH</string>
-  <key>CFBundleDisplayName</key><string>OCH</string>
-  <key>CFBundleExecutable</key><string>och-tray</string>
+  <key>CFBundleIdentifier</key><string>dev.tunless.menubar</string>
+  <key>CFBundleName</key><string>Tunless</string>
+  <key>CFBundleDisplayName</key><string>Tunless</string>
+  <key>CFBundleExecutable</key><string>tunless-tray</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>@OCH_VERSION@</string>
-  <key>CFBundleVersion</key><string>@OCH_VERSION@</string>
-  <key>CFBundleIconFile</key><string>OCH.icns</string>
+  <key>CFBundleShortVersionString</key><string>@TUNLESS_VERSION@</string>
+  <key>CFBundleVersion</key><string>@TUNLESS_VERSION@</string>
+  <key>CFBundleIconFile</key><string>Tunless.icns</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>OCH opens Terminal when you choose interactive setup or a console login.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Tunless opens Terminal when you choose interactive setup or a console login.</string>
 </dict></plist>

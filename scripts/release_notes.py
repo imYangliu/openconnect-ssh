@@ -42,9 +42,9 @@ def changes(previous, target):
 
 def archive_names(version):
     return {
-        "Windows x64": f"och-cli-{version}-windows-x86_64.zip",
-        "macOS Apple Silicon": f"och-cli-{version}-darwin-arm64.tar.gz",
-        "Linux x86_64": f"och-cli-{version}-linux-x86_64.tar.gz",
+        "Windows x64": f"tunless-{version}-windows-x86_64.zip",
+        "macOS Apple Silicon": f"tunless-{version}-darwin-arm64.tar.gz",
+        "Linux x86_64": f"tunless-{version}-linux-x86_64.tar.gz",
     }
 
 
@@ -80,14 +80,14 @@ def render(repo, version, target, assets):
 
 解压后进入包含 `bin` 的目录。首次使用时将下方的示例域名替换为自己的 VPN 网关，按提示登录并核对证书。
 
-- **Windows** 在 PowerShell 中运行 `.\\bin\\och.exe setup vpn.example.edu`。需要托盘时打开 `bin\\och-tray.exe`。
-- **macOS / Linux** 在终端运行 `./bin/och setup vpn.example.edu`。macOS 用户也可以打开 `OCH.app`。
+- **Windows** 在 PowerShell 中运行 `.\\bin\\tunless.exe setup vpn.example.edu`。需要托盘时打开 `bin\\tunless-tray.exe`。
+- **macOS / Linux** 在终端运行 `./bin/tunless setup vpn.example.edu`。macOS 用户也可以打开 `Tunless.app`。
 
 ## 升级提示
 
-1. 已在使用原生版的用户请先保存工作，退出桌面菜单并运行旧版 `och stop`。停止后台会中断正在使用的连接。
-2. 保留原有 YAML 和认证目录，将新程序放到原安装位置。运行 `och service start`，再用 `och status` 检查状态。认证过期时执行 `och login --via 配置名`。
-3. 从依赖外部 OpenConnect 的旧版 alpha 迁移时，请重新运行 `och setup`。旧配置与原生版不兼容。
+1. 已在使用原生版的用户请先保存工作，退出桌面菜单并运行旧版 `tunless stop`。停止后台会中断正在使用的连接。
+2. 保留原有 YAML 和认证目录，将新程序放到原安装位置。运行 `tunless service start`，再用 `tunless status` 检查状态。认证过期时执行 `tunless login --via 配置名`。
+3. 从依赖外部 OpenConnect 的旧版 alpha 迁移时，请重新运行 `tunless setup`。旧配置与原生版不兼容。
 
 [使用指南]({base}/blob/{version}/docs/usage.md) · [Windows 指南]({base}/blob/{version}/docs/windows.md) · [桌面菜单]({base}/blob/{version}/docs/desktop.md) · [完整变更]({changelog})
 """

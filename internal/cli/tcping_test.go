@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestTCPingCLICompiled(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "och.exe")
-	if output, err := exec.Command("go", "build", "-o", binary, "../../cmd/och").CombinedOutput(); err != nil {
+	binary := filepath.Join(t.TempDir(), "tunless.exe")
+	if output, err := exec.Command("go", "build", "-o", binary, "../../cmd/tunless").CombinedOutput(); err != nil {
 		t.Fatalf("build CLI %v\n%s", err, output)
 	}
 	home := t.TempDir()

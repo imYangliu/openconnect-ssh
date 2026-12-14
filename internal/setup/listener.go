@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/service"
 	"go.yaml.in/yaml/v3"
 )
 

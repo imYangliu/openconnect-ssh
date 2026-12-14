@@ -22,7 +22,7 @@ func pipeIdentity(path string) (string, *windows.SID, error) {
 	}
 	sid := user.User.Sid
 	key := sha256.Sum256([]byte(sid.String() + "\x00" + strings.ToLower(filepath.Clean(path))))
-	return fmt.Sprintf("\\\\.\\pipe\\och-%x", key[:20]), sid, nil
+	return fmt.Sprintf("\\\\.\\pipe\\tunless-%x", key[:20]), sid, nil
 }
 
 func Listen(path string) (net.Listener, func(), error) {
@@ -51,7 +51,7 @@ func Dial(ctx context.Context, path string) (net.Conn, error) {
 	f, ok := c.(interface{ Fd() uintptr })
 	if !ok {
 		c.Close()
-		return nil, errors.New("cannot inspect OCH pipe")
+		return nil, errors.New("cannot inspect Tunless pipe")
 	}
 	sd, err := windows.GetSecurityInfo(windows.Handle(f.Fd()), windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
@@ -61,7 +61,7 @@ func Dial(ctx context.Context, path string) (net.Conn, error) {
 	owner, _, err := sd.Owner()
 	if err != nil || owner == nil || !owner.Equals(sid) {
 		c.Close()
-		return nil, errors.New("OCH pipe owner mismatch")
+		return nil, errors.New("Tunless pipe owner mismatch")
 	}
 	return c, nil
 }

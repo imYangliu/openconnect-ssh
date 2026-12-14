@@ -27,7 +27,7 @@ const (
 	interactiveToken            = 3
 )
 
-var errTaskMissing = errors.New("no OCH logon task for this configuration")
+var errTaskMissing = errors.New("no Tunless logon task for this configuration")
 
 func newTask(executable, path string) (logonTask, error) { return taskFor(executable, path, false) }
 func taskFor(executable, path string, tray bool) (logonTask, error) {
@@ -40,15 +40,15 @@ func taskFor(executable, path string, tray bool) (logonTask, error) {
 	}
 	owner := user.User.Sid.String()
 	path = filepath.Clean(path)
-	name := "OCH-" + Label(owner+"\x00"+strings.ToLower(path))
+	name := "Tunless-" + Label(owner+"\x00"+strings.ToLower(path))
 	escape := func(v string) string { var b strings.Builder; xml.EscapeText(&b, []byte(v)); return b.String() }
 	args := windows.ComposeCommandLine([]string{"service", "start", "--config", path})
 	if tray {
-		name = "OCH-Tray-" + Label(owner+"\x00"+strings.ToLower(path))
+		name = "Tunless-Tray-" + Label(owner+"\x00"+strings.ToLower(path))
 		args = windows.ComposeCommandLine([]string{"--config", path})
 	}
 	doc := fmt.Sprintf(`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>OCH logon %s</Description></RegistrationInfo>
+<RegistrationInfo><Description>Tunless logon %s</Description></RegistrationInfo>
 <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>%s</UserId></LogonTrigger></Triggers>
 <Principals><Principal id="User"><UserId>%s</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings>
@@ -121,7 +121,7 @@ func (task logonTask) apply(ctx context.Context, action taskAction) error {
 			result.Clear()
 		}
 		if oleCode(err, 0x800700b7) {
-			return errors.New("OCH logon task already exists; use service uninstall before reinstalling")
+			return errors.New("Tunless logon task already exists; use service uninstall before reinstalling")
 		}
 		return err
 	case taskQuery, taskDelete:
@@ -168,5 +168,5 @@ func (task logonTask) matches(doc string) bool {
 	var info struct {
 		Description string `xml:"RegistrationInfo>Description"`
 	}
-	return xml.Unmarshal([]byte(doc[start:]), &info) == nil && info.Description == "OCH logon "+task.name
+	return xml.Unmarshal([]byte(doc[start:]), &info) == nil && info.Description == "Tunless logon "+task.name
 }

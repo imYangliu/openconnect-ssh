@@ -12,14 +12,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 const tcpingProtocolVersion = 1
 
-var errTCPingProtocol = errors.New("daemon does not support this tcping protocol; restart it with the current OCH build")
+var errTCPingProtocol = errors.New("daemon does not support this tcping protocol; restart it with the current Tunless build")
 
 // TCPingResult reports the requested endpoint and backend DNS+connect elapsed time.
 type TCPingResult struct {
@@ -154,7 +154,7 @@ func TCPing(ctx context.Context, c config.Config, via, host, port string, timeou
 	}
 	result := *reply.TCPing
 	if result.Address != net.JoinHostPort(host, port) || result.Duration < 0 || result.Duration > timeout {
-		return TCPingResult{}, errors.New("daemon returned an invalid tcping result; restart it with the current OCH build")
+		return TCPingResult{}, errors.New("daemon returned an invalid tcping result; restart it with the current Tunless build")
 	}
 	return result, nil
 }

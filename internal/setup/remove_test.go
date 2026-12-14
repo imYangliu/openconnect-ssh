@@ -2,7 +2,7 @@ package setup
 
 import (
 	"bytes"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 	"os"
 	"path/filepath"
 	"testing"

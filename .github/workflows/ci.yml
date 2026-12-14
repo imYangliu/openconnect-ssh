@@ -11,7 +11,7 @@ permissions:
 
 # Only supersede earlier checks of the same development branch or PR.
 concurrency:
-  group: och-ci-${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && github.run_id || github.ref }}
+  group: tunless-ci-${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
 
 jobs:
@@ -117,7 +117,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: och-release-${{ needs.plan.outputs.version }}
+      group: tunless-release-${{ needs.plan.outputs.version }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7

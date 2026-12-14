@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/imyangliu/openconnect-ssh/internal/buildinfo"
-	"github.com/imyangliu/openconnect-ssh/internal/daemon"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/buildinfo"
+	"github.com/imyangliu/tunless/internal/daemon"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func find(items []Item, action Action) bool {

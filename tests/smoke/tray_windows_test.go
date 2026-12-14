@@ -9,16 +9,16 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/testutil"
 	"golang.org/x/sys/windows"
 )
 
 // This test needs an interactive Explorer shell. It only sends WM_CLOSE to
 // its own child, with a temporary Windows home and a unique pipe identity.
 func TestWindowsTrayProcess(t *testing.T) {
-	exe := os.Getenv("OCH_TEST_EXE")
-	if exe == "" || os.Getenv("OCH_TEST_SHELL") != "1" {
-		t.Skip("set OCH_TEST_SHELL=1 with an interactive desktop")
+	exe := os.Getenv("TUNLESS_TEST_EXE")
+	if exe == "" || os.Getenv("TUNLESS_TEST_SHELL") != "1" {
+		t.Skip("set TUNLESS_TEST_SHELL=1 with an interactive desktop")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -28,7 +28,7 @@ func TestWindowsTrayProcess(t *testing.T) {
 	if err := os.WriteFile(path, []byte("profiles: {}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	tray := filepath.Join(filepath.Dir(exe), "och-tray.exe")
+	tray := filepath.Join(filepath.Dir(exe), "tunless-tray.exe")
 	proc := exec.CommandContext(ctx, tray, "--config", path)
 	if err := proc.Start(); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestWindowsTrayProcess(t *testing.T) {
 	owner := kernel.NewProc("GetWindowThreadProcessId")
 	closeWindow := kernel.NewProc("PostMessageW")
 	iconRect := windows.NewLazySystemDLL("shell32.dll").NewProc("Shell_NotifyIconGetRect")
-	cls, _ := windows.UTF16PtrFromString("OCH.StatusWindow")
+	cls, _ := windows.UTF16PtrFromString("Tunless.StatusWindow")
 	type identifier struct {
 		Size uint32
 		Hwnd uintptr

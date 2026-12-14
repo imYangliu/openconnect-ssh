@@ -1,17 +1,17 @@
-// Command och-icon assembles a macOS icon family from the tray's vector glyph.
+// Command tunless-icon assembles a macOS icon family from the tray's vector glyph.
 package main
 
 import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"github.com/imyangliu/openconnect-ssh/internal/desktop"
+	"github.com/imyangliu/tunless/internal/desktop"
 	"os"
 )
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: och-icon output.icns")
+		fmt.Fprintln(os.Stderr, "usage: tunless-icon output.icns")
 		os.Exit(2)
 	}
 	var payload bytes.Buffer

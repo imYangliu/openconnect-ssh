@@ -1,14 +1,14 @@
 # 原生会话设计
 
-核心 Go 二进制提供前台 SSH ProxyCommand 和后台会话服务。独立可选的桌面程序通过同一套 IPC 查询状态并发送用户指令，登录和配置由 CLI 执行。原生版不兼容旧版外部 OpenConnect CLI 的配置与命令。入口位于 `cmd/och/main.go`，实现按职责放在 `internal/`。
+核心 Go 二进制提供前台 SSH ProxyCommand 和后台会话服务。独立可选的桌面程序通过同一套 IPC 查询状态并发送用户指令，登录和配置由 CLI 执行。原生版不兼容旧版外部 OpenConnect CLI 的配置与命令。入口位于 `cmd/tunless/main.go`，实现按职责放在 `internal/`。
 
 ## 代码组织
 
 | 路径 | 职责 |
 | --- | --- |
-| `cmd/och-tray` 和 `internal/desktop` | 原生通知区域、菜单栏和登录提醒。 |
+| `cmd/tunless-tray` 和 `internal/desktop` | 原生通知区域、菜单栏和登录提醒。 |
 | `internal/journal` | 受限的状态事件记录及轮转。 |
-| `cmd/och` | 调用 CLI，打印错误并设置退出码。 |
+| `cmd/tunless` | 调用 CLI，打印错误并设置退出码。 |
 | `internal/browser` | 专用浏览器启动、CAS 回调捕获与临时配置清理。 |
 | `internal/cli` | 命令参数、配置选择和服务调用。 |
 | `internal/authstate` | 私有、身份绑定的认证状态与进程间独占锁。 |
@@ -51,7 +51,7 @@ flowchart TD
 
 固定监听收到请求后不再应用 SSH 分流策略。用户可将该端口配置为 sing-box 等工具的上游代理，由调用方负责分流。打开代理端口本身不接管系统流量。
 
-`och forward` 在前台管理所选 `forwards` 规则和具名 `ssh` 会话。同次命令中的规则复用同一 SSH 配置的连接。VPN 仍由后台管理，前台通过 IPC 获取字节流，再交给 Go SSH 库完成握手和通道转发。`internal/forward` 只依赖注入的拨号函数，不导入 daemon 或 VPN 后端。正向目标由 SSH 服务器连接；反向目标由 OCH 所在机器直连。停止该命令会关闭其监听和应用连接，保留共享 VPN 后台。
+`tunless forward` 在前台管理所选 `forwards` 规则和具名 `ssh` 会话。同次命令中的规则复用同一 SSH 配置的连接。VPN 仍由后台管理，前台通过 IPC 获取字节流，再交给 Go SSH 库完成握手和通道转发。`internal/forward` 只依赖注入的拨号函数，不导入 daemon 或 VPN 后端。正向目标由 SSH 服务器连接；反向目标由 Tunless 所在机器直连。停止该命令会关闭其监听和应用连接，保留共享 VPN 后台。
 
 ## 连接契约
 
@@ -61,7 +61,7 @@ SSH 自动策略按规则顺序匹配域名、域名后缀或 CIDR，未匹配�
 
 SOCKS5 提供 TCP CONNECT 和 UDP ASSOCIATE。UDP 关联属于 TCP 控制连接和当前 VPN 会话；后台共享一个代理处理器，限制关联总数。每个目标持有一个连接式 UDP socket 和有界队列，保留数据报边界，来源固定与分片检查在本地代理边界完成。HTTP 支持 CONNECT 和普通 HTTP 代理请求。所有监听限制到本机回环地址。Unix socket 使用私有目录和文件权限，不输出凭据。SSH stdout 只传数据，错误与诊断使用 stderr。
 
-`och ping` 通过有超时的单次 IPC 请求调用 `Manager.Ping`，前台负责次数、间隔和统计。原生 ICMP 适配器在发包前注册有界回包队列，向现有 VPN 传输写入 IP 包，并从入站包分派匹配的真实 Echo Reply。它绕过依赖库 PingConn 先等通知再读队列的早到回包缺陷，不使用内核 raw socket。aTrust 的 UDP 和 ICMP 在发包前通过与 L3 转发相同的资源匹配器检查权限；包级的无资源丢弃仍保留，避免单个目标拒绝使共享会话失效。
+`tunless ping` 通过有超时的单次 IPC 请求调用 `Manager.Ping`，前台负责次数、间隔和统计。原生 ICMP 适配器在发包前注册有界回包队列，向现有 VPN 传输写入 IP 包，并从入站包分派匹配的真实 Echo Reply。它绕过依赖库 PingConn 先等通知再读队列的早到回包缺陷，不使用内核 raw socket。aTrust 的 UDP 和 ICMP 在发包前通过与 L3 转发相同的资源匹配器检查权限；包级的无资源丢弃仍保留，避免单个目标拒绝使共享会话失效。
 
 ## 验证边界
 
@@ -70,11 +70,11 @@ SOCKS5 提供 TCP CONNECT 和 UDP ASSOCIATE。UDP 关联属于 TCP 控制连接�
 
 ## CAS 登录
 
-`och login --via NAME` 与后台通过私有本地通道交换登录挑战。浏览器只由前台命令启动，后台完成认证后把会话放入现有共享池。登录请求取消不会关闭其他配置的会话，成功会话也不随前台登录命令结束而关闭。
+`tunless login --via NAME` 与后台通过私有本地通道交换登录挑战。浏览器只由前台命令启动，后台完成认证后把会话放入现有共享池。登录请求取消不会关闭其他配置的会话，成功会话也不随前台登录命令结束而关闭。
 
-在 Windows 上，独立的 Edge 或 Chrome 进程在恢复执行前加入 OCH 专属的 Job Object。退出时先请求浏览器正常关闭，再清理残留的子进程。
+在 Windows 上，独立的 Edge 或 Chrome 进程在恢复执行前加入 Tunless 专属的 Job Object。退出时先请求浏览器正常关闭，再清理残留的子进程。
 
-专用 Chromium 配置通过 loopback DevTools 在 CAS 回调发送前中止请求，确认中止后再把一次性回调交给后台。两端都检查网关 origin、路径、登录域和 ticket 唯一性。后台只向客户端返回固定错误类别和数字状态码，不回显 ticket-bearing URL。配置 auth_state_file 后，OCH 会保存可复用的原生认证状态，后台重启优先恢复。`--remember` 另行保留私有浏览器配置中的学校 SSO 状态，用于缓存失效后减少交互。浏览器目录受当前用户权限和独占锁保护。
+专用 Chromium 配置通过 loopback DevTools 在 CAS 回调发送前中止请求，确认中止后再把一次性回调交给后台。两端都检查网关 origin、路径、登录域和 ticket 唯一性。后台只向客户端返回固定错误类别和数字状态码，不回显 ticket-bearing URL。配置 auth_state_file 后，Tunless 会保存可复用的原生认证状态，后台重启优先恢复。`--remember` 另行保留私有浏览器配置中的学校 SSO 状态，用于缓存失效后减少交互。浏览器目录受当前用户权限和独占锁保护。
 
 对使用 IP 节点但签发 DNS 证书的部署，可显式配置 aTrust 的 tunnel_server_name。它只改变数据通道的 TLS 服务名称，仍验证证书链，不改变浏览器或 HTTPS 认证端点的名称校验。
 
@@ -94,4 +94,4 @@ AnyConnect 的本地 sing-openconnect 补丁只增加成功认证 cookie 的回�
 
 `Router.Resolve` 统一产生拨号决策，普通连接和后台 `diagnose` 请求共用该逻辑。域名、后缀和 CIDR 按配置中的实际顺序处理；CIDR 查询选中的 IP 直接用于后续拨号，不再次解析。诊断返回选择的路径、命中规则与 DNS 方式，再分别检查 VPN 初始化和目标 TCP。结果来自运行中的后台配置，前台文件的解析成功不表示后台已重载它。
 
-`och doctor` 的原生 SSH 和转发检查留在前台，复用 `internal/forward` 的认证与会话实现。检查直接建立和关闭连接，不启动转发 worker。临时端口探测会立即释放监听；已有监听不会被停止或替换。`internal/diagnostic` 定义同一份报告，供后台、原生探测和 CLI 文本及 JSON 输出使用。配置包不依赖诊断运行时。
+`tunless doctor` 的原生 SSH 和转发检查留在前台，复用 `internal/forward` 的认证与会话实现。检查直接建立和关闭连接，不启动转发 worker。临时端口探测会立即释放监听；已有监听不会被停止或替换。`internal/diagnostic` 定义同一份报告，供后台、原生探测和 CLI 文本及 JSON 输出使用。配置包不依赖诊断运行时。

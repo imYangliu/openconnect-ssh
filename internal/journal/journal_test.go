@@ -9,7 +9,7 @@ import (
 )
 
 func TestBoundedLogRotationAndFollow(t *testing.T) {
-	log, err := New(filepath.Join(t.TempDir(), "run", "och.sock"))
+	log, err := New(filepath.Join(t.TempDir(), "run", "tunless.sock"))
 	if err != nil {
 		t.Fatal(err)
 	}

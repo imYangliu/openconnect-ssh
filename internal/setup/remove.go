@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/service"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/service"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -25,7 +25,7 @@ func RemoveProfile(ctx context.Context, path, name string) error {
 			return false, fmt.Errorf("unknown VPN profile %q", name)
 		}
 		if service.IsRunning(ctx, c) {
-			return false, errors.New("stop the OCH service before changing its configuration")
+			return false, errors.New("stop the Tunless service before changing its configuration")
 		}
 		if c.DefaultProfile == name {
 			return false, errors.New("change or remove default_profile before removing this profile")

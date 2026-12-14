@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/forward"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/forward"
 )
 
 func probeCheck(report diagnostic.Report, stage, state, code string) bool {

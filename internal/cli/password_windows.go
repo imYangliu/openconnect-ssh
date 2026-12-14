@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/imyangliu/openconnect-ssh/internal/winconsole"
+	"github.com/imyangliu/tunless/internal/winconsole"
 )
 
 func readPassword(ctx context.Context) (string, error) {

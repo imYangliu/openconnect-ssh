@@ -1,4 +1,4 @@
-module github.com/imyangliu/openconnect-ssh
+module github.com/imyangliu/tunless
 
 go 1.25.6
 

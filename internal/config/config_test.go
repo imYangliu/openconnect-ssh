@@ -30,5 +30,5 @@ listeners:
 }
 
 func testSocket() string {
-	return "socket: " + filepath.VolumeName(os.TempDir()) + "/tmp/och-test.sock\n"
+	return "socket: " + filepath.VolumeName(os.TempDir()) + "/tmp/tunless-test.sock\n"
 }

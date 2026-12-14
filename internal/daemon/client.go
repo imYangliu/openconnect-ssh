@@ -10,16 +10,16 @@ import (
 	"net"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/ipc"
-	"github.com/imyangliu/openconnect-ssh/internal/proxy"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/ipc"
+	"github.com/imyangliu/tunless/internal/proxy"
 )
 
 func RequestControl(ctx context.Context, c config.Config, request Request) (net.Conn, Reply, error) {
 	var reply Reply
 	conn, err := ipc.Dial(ctx, c.Socket)
 	if err != nil {
-		return nil, reply, fmt.Errorf("OCH service unavailable; run och serve --config <path>: %w", err)
+		return nil, reply, fmt.Errorf("Tunless service unavailable; run tunless serve --config <path>: %w", err)
 	}
 	// Cancellation belongs to setup only. Disarm it before handing an
 	// established stream (including any buffered payload) to the caller.

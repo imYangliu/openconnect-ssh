@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/discovery"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func TestSetupDefaultListenerAvoidsSavedListeners(t *testing.T) {
@@ -19,7 +19,7 @@ func TestSetupDefaultListenerAvoidsSavedListeners(t *testing.T) {
 	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
 	address := availableListener()
-	initial := fmt.Sprintf("socket: %q\nprofiles:\n  first:\n    protocol: anyconnect\n    server: https://first.invalid\nlisteners:\n  first:\n    listen: %q\n    via: first\n", filepath.Join(workspace(t), "och.sock"), address)
+	initial := fmt.Sprintf("socket: %q\nprofiles:\n  first:\n    protocol: anyconnect\n    server: https://first.invalid\nlisteners:\n  first:\n    listen: %q\n    via: first\n", filepath.Join(workspace(t), "tunless.sock"), address)
 	if err := os.WriteFile(path, []byte(initial), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSetupPreservesProfilesInheritedByYAMLMerge(t *testing.T) {
 	home := t.TempDir()
 	testutil.Home(t, home)
 	path := filepath.Join(home, "config.yaml")
-	original := []byte(fmt.Sprintf("socket: %q\n<<:\n  profiles:\n    first:\n      protocol: anyconnect\n      server: https://first.invalid\n", filepath.Join(workspace(t), "och.sock")))
+	original := []byte(fmt.Sprintf("socket: %q\n<<:\n  profiles:\n    first:\n      protocol: anyconnect\n      server: https://first.invalid\n", filepath.Join(workspace(t), "tunless.sock")))
 	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ listeners:
 			home := workspace(t)
 			testutil.Home(t, home)
 			path := filepath.Join(home, "config.yaml")
-			original := fmt.Sprintf("# preserved header\nsocket: %q\n", filepath.Join(workspace(t), "och.sock")) + tc.body
+			original := fmt.Sprintf("# preserved header\nsocket: %q\n", filepath.Join(workspace(t), "tunless.sock")) + tc.body
 			if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}

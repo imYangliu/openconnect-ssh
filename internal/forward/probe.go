@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/routing"
 )
 
 func ProbeSSH(ctx context.Context, profile config.SSHProfile, target string, dial DialFunc) diagnostic.Report {
@@ -45,7 +45,7 @@ func ProbeForward(ctx context.Context, settings config.Config, rule config.Forwa
 	if rule.Direction == "local" {
 		l, err := net.Listen("tcp", rule.Listen)
 		if err != nil {
-			report.Checks = append(report.Checks, diagnostic.Check{Stage: "local_bind", State: "failed", Code: "bind_failed", Message: fmt.Sprintf("Cannot bind local listener %s: %v", rule.Listen, err), Advice: "Choose a free port or stop the listener you intended to replace; OCH does not stop other processes."})
+			report.Checks = append(report.Checks, diagnostic.Check{Stage: "local_bind", State: "failed", Code: "bind_failed", Message: fmt.Sprintf("Cannot bind local listener %s: %v", rule.Listen, err), Advice: "Choose a free port or stop the listener you intended to replace; Tunless does not stop other processes."})
 			return report
 		}
 		address := l.Addr().String()
@@ -141,9 +141,9 @@ func probeSSHTarget(ctx context.Context, c *sshConnection, target string, report
 func probeDirectTarget(ctx context.Context, dial DialFunc, via, target string, report *diagnostic.Report) {
 	conn, err := dial(ctx, via, target)
 	if err != nil {
-		report.Checks = append(report.Checks, diagnostic.Check{Stage: "target_tcp", State: "failed", Code: diagnostic.NetworkCode(err), Message: fmt.Sprintf("OCH could not connect to target %s via %s.", target, via), Advice: "Check target address, DNS and whether the service is listening."})
+		report.Checks = append(report.Checks, diagnostic.Check{Stage: "target_tcp", State: "failed", Code: diagnostic.NetworkCode(err), Message: fmt.Sprintf("Tunless could not connect to target %s via %s.", target, via), Advice: "Check target address, DNS and whether the service is listening."})
 		return
 	}
 	conn.Close()
-	report.Checks = append(report.Checks, diagnostic.Check{Stage: "target_tcp", State: "ok", Message: fmt.Sprintf("OCH connected to target %s via %s; no application data was sent.", target, via)})
+	report.Checks = append(report.Checks, diagnostic.Check{Stage: "target_tcp", State: "ok", Message: fmt.Sprintf("Tunless connected to target %s via %s; no application data was sent.", target, via)})
 }

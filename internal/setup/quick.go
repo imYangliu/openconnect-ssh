@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/discovery"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/discovery"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -100,7 +100,7 @@ func (r *Runner) quickDefaults(o *Options, c config.Config) (bool, error) {
 		}
 		l, ok := c.Listeners[o.Name]
 		if !ok || l.Via != o.Name || l.Listen != addr {
-			return false, fmt.Errorf("profile %q already exists; change the port with och config set %s.listen PORT", o.Name, o.Name)
+			return false, fmt.Errorf("profile %q already exists; change the port with tunless config set %s.listen PORT", o.Name, o.Name)
 		}
 	}
 	var addresses []string
@@ -114,7 +114,7 @@ func (r *Runner) quickDefaults(o *Options, c config.Config) (bool, error) {
 	for _, address := range addresses {
 		fmt.Fprintln(r.Output, "Mixed proxy:", address)
 	}
-	fmt.Fprintf(r.Output, "Configuration unchanged. Use och connect %s to connect.\n", o.Name)
+	fmt.Fprintf(r.Output, "Configuration unchanged. Use tunless connect %s to connect.\n", o.Name)
 	return true, nil
 }
 

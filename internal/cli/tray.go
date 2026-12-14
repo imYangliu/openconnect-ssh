@@ -17,9 +17,9 @@ func launchTray(path string) error {
 	var targets []string
 	switch runtime.GOOS {
 	case "windows":
-		targets = []string{filepath.Join(dir, "och-tray.exe")}
+		targets = []string{filepath.Join(dir, "tunless-tray.exe")}
 	case "darwin":
-		targets = []string{filepath.Join(dir, "och-tray"), filepath.Join(dir, "..", "OCH.app", "Contents", "MacOS", "och-tray")}
+		targets = []string{filepath.Join(dir, "tunless-tray"), filepath.Join(dir, "..", "Tunless.app", "Contents", "MacOS", "tunless-tray")}
 	default:
 		return errors.New("the optional desktop menu is available on Windows and macOS")
 	}
@@ -32,5 +32,5 @@ func launchTray(path string) error {
 			return cmd.Process.Release()
 		}
 	}
-	return errors.New("cannot find och-tray; keep the desktop companion alongside the OCH installation")
+	return errors.New("cannot find tunless-tray; keep the desktop companion alongside the Tunless installation")
 }

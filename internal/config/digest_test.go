@@ -8,7 +8,7 @@ import (
 func TestRuntimeDigest(t *testing.T) {
 	newConfig := func() Config {
 		return Config{
-			Socket: "/tmp/och.sock",
+			Socket: "/tmp/tunless.sock",
 			Profiles: map[string]Profile{
 				"campus": {Protocol: "anyconnect", Server: "https://vpn.example.test"},
 				"lab":    {Protocol: "atrust", Server: "https://lab.example.test"},

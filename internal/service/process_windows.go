@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/config"
 
 	"golang.org/x/sys/windows"
 )
@@ -37,7 +37,7 @@ func Install(ctx context.Context, executable, configPath string) error {
 		return err
 	}
 	if err = task.apply(ctx, taskCreate); err != nil {
-		return fmt.Errorf("cannot register OCH logon task: %w", err)
+		return fmt.Errorf("cannot register Tunless logon task: %w", err)
 	}
 	if err = Start(ctx, executable, configPath, c); err != nil {
 		return fmt.Errorf("logon task installed but startup failed: %w", err)

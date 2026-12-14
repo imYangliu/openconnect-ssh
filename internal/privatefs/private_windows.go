@@ -84,7 +84,7 @@ func validate(h windows.Handle, me *windows.SID, dir bool) error {
 func localPath(path string) (*uint16, error) {
 	path = filepath.Clean(path)
 	if !filepath.IsAbs(path) || len(filepath.VolumeName(path)) != 2 || strings.Contains(path[2:], ":") {
-		return nil, errors.New("OCH private files require an absolute local drive path")
+		return nil, errors.New("Tunless private files require an absolute local drive path")
 	}
 	if len(path) >= 248 {
 		path = "\\\\?\\" + path

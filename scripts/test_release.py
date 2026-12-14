@@ -22,11 +22,11 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(contextlib.chdir(directory.name))
         stack.enter_context(patch.dict(os.environ, {
-            "GITHUB_REPOSITORY": "example/och", "GIT_CONFIG_NOSYSTEM": "1",
+            "GITHUB_REPOSITORY": "example/tunless", "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
         }))
         git("init", "-q", "-b", "main")
-        git("config", "user.name", "OCH test")
+        git("config", "user.name", "Tunless test")
         git("config", "user.email", "test@localhost")
         git("init", "-q", "--bare", "origin.git")
         git("remote", "add", "origin", str(Path("origin.git").resolve()))
@@ -76,7 +76,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(scope(ref="refs/tags/v0.1.0", mode="release"), "package")
         self.assertEqual(scope(mode="release"), "package")
         self.assertEqual(ci.scope("push", self.main, "skip", "0" * 40, ""), "package")
-        self.commit("cmd/och/main.go", "code")
+        self.commit("cmd/tunless/main.go", "code")
         self.assertEqual(scope("pull_request", "refs/pull/1/merge"), "check")
         self.assertEqual(scope(mode="notes"), "package")
         self.commit("scripts/build-windows.ps1", "package")
@@ -84,14 +84,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_branch_checks_include_cancelled_push(self):
         git("update-ref", "refs/remotes/origin/main", self.before)
-        code = self.commit("cmd/och/main.go", "code")
+        code = self.commit("cmd/tunless/main.go", "code")
         self.commit("docs/usage.md", "later docs")
         branch = "refs/heads/feature"
         with patch("ci.open_pr", return_value=False):
             self.assertEqual(ci.scope("push", branch, "skip", code, ""), "check")
         with patch("ci.open_pr", return_value=True):
             self.assertEqual(ci.scope("push", branch, "skip", code, ""), "duplicate")
-        git("mv", "cmd/och/main.go", "docs/main.md")
+        git("mv", "cmd/tunless/main.go", "docs/main.md")
         git("commit", "-qm", "rename")
         self.assertEqual(ci.scope("pull_request", "refs/pull/1/merge", "skip", "", code), "check")
 
@@ -112,7 +112,7 @@ class ReleaseTests(unittest.TestCase):
         for name in archives:
             (out / name).write_bytes(b"fixture")
         digest = hashlib.sha256(b"fixture").hexdigest()
-        windows = f"och-cli-{version}-windows-x86_64.zip"
+        windows = f"tunless-{version}-windows-x86_64.zip"
         (out / (windows + ".sha256")).write_text(f"{digest}  {windows}\r\n")
         return archives
 
@@ -121,7 +121,7 @@ class ReleaseTests(unittest.TestCase):
         self.commit(f"docs/releases/{version}.md", "## 本次改动\n\n功能说明")
         self.assertEqual(release.plan("push", self.main, self.before)[1], "notes")
         assets = self.assets(version)
-        assets.append("och-cli-v0.1.0-windows-x86_64.zip.sha256")
+        assets.append("tunless-v0.1.0-windows-x86_64.zip.sha256")
         data = {"tagName": version, "isDraft": False, "assets": [{"name": f} for f in assets], "body": ""}
         original = subprocess.run
         edits = []

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/config"
-	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
-	"github.com/imyangliu/openconnect-ssh/internal/routing"
-	"github.com/imyangliu/openconnect-ssh/internal/vpn"
+	"github.com/imyangliu/tunless/internal/config"
+	"github.com/imyangliu/tunless/internal/diagnostic"
+	"github.com/imyangliu/tunless/internal/routing"
+	"github.com/imyangliu/tunless/internal/vpn"
 )
 
 func Diagnose(ctx context.Context, c config.Config, request routing.Request) (diagnostic.Report, error) {
@@ -25,7 +25,7 @@ func Diagnose(ctx context.Context, c config.Config, request routing.Request) (di
 		return diagnostic.Report{}, err
 	}
 	if reply.Diagnostic == nil || reply.Diagnostic.Version != 1 || len(reply.Diagnostic.Checks) == 0 {
-		return diagnostic.Report{}, errors.New("daemon does not support diagnostics; restart it with the current OCH build")
+		return diagnostic.Report{}, errors.New("daemon does not support diagnostics; restart it with the current Tunless build")
 	}
 	return *reply.Diagnostic, nil
 }
@@ -64,7 +64,7 @@ func (d *daemon) diagnose(ctx context.Context, request Request) diagnostic.Repor
 			advice := fmt.Sprintf("Check VPN %q and its service logs.", decision.Via)
 			if code == "login_required" {
 				message = "VPN authentication is missing or expired."
-				advice = fmt.Sprintf("Run och login --via %q.", decision.Via)
+				advice = fmt.Sprintf("Run tunless login --via %q.", decision.Via)
 			}
 			if code == "unknown" {
 				code = diagnostic.NetworkCode(err)

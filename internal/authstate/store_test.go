@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/imyangliu/openconnect-ssh/internal/privatefs"
-	"github.com/imyangliu/openconnect-ssh/internal/testutil"
+	"github.com/imyangliu/tunless/internal/privatefs"
+	"github.com/imyangliu/tunless/internal/testutil"
 )
 
 func fixture(t *testing.T) (string, Binding) {

@@ -10,7 +10,7 @@ import (
 
 // Encrypt the entire envelope including the gateway and user identity. No
 // machine-wide flag: restores must run as the original interactive user.
-const magic = "OCH-DPAPI\x01"
+const magic = "TUNLESS-DPAPI\x01"
 const maxStoredSize = maxSize + (64 << 10)
 
 func protect(plain []byte) ([]byte, error) {

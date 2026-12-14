@@ -63,11 +63,11 @@ func DefaultPath() string {
 func UserDir(home string) string {
 	if runtime.GOOS == "windows" {
 		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) && strings.EqualFold(home, os.Getenv("USERPROFILE")) {
-			return filepath.Join(local, "och")
+			return filepath.Join(local, "tunless")
 		}
-		return filepath.Join(home, "AppData", "Local", "och")
+		return filepath.Join(home, "AppData", "Local", "tunless")
 	}
-	return filepath.Join(home, ".config", "och")
+	return filepath.Join(home, ".config", "tunless")
 }
 
 func ManagedAuthStatePath(home, name string, p Profile) string {
@@ -102,7 +102,7 @@ func Load(path string) (Config, error) {
 	}
 	c = *parsed
 	if c.Socket == "" {
-		c.Socket = filepath.Join(filepath.Dir(path), "run", "och.sock")
+		c.Socket = filepath.Join(filepath.Dir(path), "run", "tunless.sock")
 	}
 	if !filepath.IsAbs(c.Socket) {
 		return c, errors.New("socket must be an absolute path")

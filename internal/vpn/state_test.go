@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/imyangliu/openconnect-ssh/internal/authstate"
-	"github.com/imyangliu/openconnect-ssh/internal/config"
+	"github.com/imyangliu/tunless/internal/authstate"
+	"github.com/imyangliu/tunless/internal/config"
 	"github.com/mythologyli/zju-connect/client/atrust/auth"
 )
 
@@ -372,7 +372,7 @@ func TestLogoutSerializesLoginAndEnsureUntilStateCleared(t *testing.T) {
 }
 
 func TestAuthenticationStateProcessHelper(t *testing.T) {
-	path := os.Getenv("OCH_TEST_RESTORE_PROFILE")
+	path := os.Getenv("TUNLESS_TEST_RESTORE_PROFILE")
 	if path == "" {
 		t.Skip("child process fixture")
 	}
@@ -407,7 +407,7 @@ func assertFreshProcessRestore(t *testing.T, ctx context.Context, profile config
 		t.Fatal(err)
 	}
 	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAuthenticationStateProcessHelper$", "-test.count=1")
-	child.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "OCH_TEST_RESTORE_PROFILE=" + profilePath}
+	child.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "TUNLESS_TEST_RESTORE_PROFILE=" + profilePath}
 	output, err := child.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "restored-without-credentials") {
 		t.Fatalf("fresh process restore failed: %v %s", err, output)

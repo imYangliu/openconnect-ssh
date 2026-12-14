@@ -16,9 +16,9 @@ import (
 )
 
 func TestWindowsCLI(t *testing.T) {
-	exe, err := filepath.Abs(os.Getenv("OCH_TEST_EXE"))
-	if err != nil || os.Getenv("OCH_TEST_EXE") == "" {
-		t.Skip("set OCH_TEST_EXE to the compiled Windows binary")
+	exe, err := filepath.Abs(os.Getenv("TUNLESS_TEST_EXE"))
+	if err != nil || os.Getenv("TUNLESS_TEST_EXE") == "" {
+		t.Skip("set TUNLESS_TEST_EXE to the compiled Windows binary")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()

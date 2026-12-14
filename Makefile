@@ -3,7 +3,7 @@ PREFIX ?= $(if $(filter Darwin,$(shell uname -s)),/opt/homebrew,/usr/local)
 help:
 	@echo 'make build | check | install | clean'
 build:
-	go build -trimpath -o build/bin/och ./cmd/och
+	go build -trimpath -o build/bin/tunless ./cmd/tunless
 check: build
 	go vet ./...
 	go test ./...
@@ -15,6 +15,6 @@ check: build
 check-portable smoke: check
 install: build
 	install -d "$(PREFIX)/bin"
-	install -m 0755 build/bin/och "$(PREFIX)/bin/och"
+	install -m 0755 build/bin/tunless "$(PREFIX)/bin/tunless"
 clean:
 	rm -rf build

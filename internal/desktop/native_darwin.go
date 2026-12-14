@@ -134,7 +134,7 @@ func (t *macTray) notify(text string) {
 		pool := class("NSAutoreleasePool").Send(sel("new"))
 		defer pool.Send(sel("drain"))
 		content := auto(class("UNMutableNotificationContent").Send(sel("new")))
-		content.Send(sel("setTitle:"), ns("OCH"))
+		content.Send(sel("setTitle:"), ns("Tunless"))
 		content.Send(sel("setBody:"), ns(text))
 		key := class("NSUUID").Send(sel("UUID")).Send(sel("UUIDString"))
 		request := class("UNNotificationRequest").Send(sel("requestWithIdentifier:content:trigger:"), key, content, objc.ID(0))
@@ -154,7 +154,7 @@ func nativeRun(a *app, test bool) error {
 	t := &macTray{app: a, icons: make(map[string]objc.ID)}
 	t.application = class("NSApplication").Send(sel("sharedApplication"))
 	t.application.Send(sel("setActivationPolicy:"), 1) // Accessory: status bar, no Dock window.
-	delegate, err := objc.RegisterClass("OCHMenuDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+	delegate, err := objc.RegisterClass("TunlessMenuDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{Cmd: sel("activateItem:"), Fn: t.activate},
 		{Cmd: sel("refresh:"), Fn: t.refresh},
 	})

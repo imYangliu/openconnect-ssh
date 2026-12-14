@@ -1,4 +1,4 @@
-"""Compare two OCH binaries over isolated CLI, daemon and proxy journeys.
+"""Compare two Tunless binaries over isolated CLI, daemon and proxy journeys.
 
 Usage: python3 tests/equivalence.py BASELINE CANDIDATE
 """
@@ -17,7 +17,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     binaries = [str(pathlib.Path(p).resolve()) for p in sys.argv[1:]]
-    with tempfile.TemporaryDirectory(prefix="och-equivalence-", dir="/tmp") as scratch, socket.socket() as listener:
+    with tempfile.TemporaryDirectory(prefix="tunless-equivalence-", dir="/tmp") as scratch, socket.socket() as listener:
         root = pathlib.Path(scratch)
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -52,12 +52,12 @@ def main():
         config = root / "config.yaml"
         invalid = root / "invalid.yaml"
         invalid.write_text("unexpected: private-fixture-value\n")
-        config.write_text(f'''socket: "{root / 'och.sock'}"
+        config.write_text(f'''socket: "{root / 'tunless.sock'}"
 profiles:
   campus:
     protocol: anyconnect
     server: https://vpn.invalid
-    password_env: OCH_EQ_MISSING_SECRET
+    password_env: TUNLESS_EQ_MISSING_SECRET
 listeners:
   campus:
     listen: "127.0.0.1:0"
@@ -90,7 +90,7 @@ policies:
                         if daemon.poll() is not None:
                             log.seek(0)
                             raise AssertionError(log.read())
-                        if (root / "och.sock").exists():
+                        if (root / "tunless.sock").exists():
                             break
                         time.sleep(0.02)
                     state = subprocess.run([binary, "status", "--config", str(config)], capture_output=True, env=env, check=True, timeout=5)
@@ -128,7 +128,7 @@ policies:
                             results[name] = conn.makefile("rb").read().decode()
                     run("stop", ["stop", "--config", str(config)])
                     assert daemon.wait(timeout=5) == 0
-                    assert not (root / "och.sock").exists()
+                    assert not (root / "tunless.sock").exists()
                 finally:
                     if daemon.poll() is None:
                         daemon.terminate()

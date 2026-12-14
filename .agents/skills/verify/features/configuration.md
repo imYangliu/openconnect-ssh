@@ -12,7 +12,7 @@
 
 ## How to get to it (user POV)
 
-`och serve --config FILE`、`och status --config FILE`、`och proxy-command --config FILE ...`。
+`tunless serve --config FILE`、`tunless status --config FILE`、`tunless proxy-command --config FILE ...`。
 
 ## Driving it with isolated tests
 
