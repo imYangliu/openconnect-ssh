@@ -2,6 +2,18 @@
 
 本文适用于原生 OCH。示例中的地址、用户名、网段和别名都是占位值，请替换为自己的信息。v0 用户先阅读本文末尾的迁移说明。
 
+## 使用独立 Rust 版
+
+从仓库根目录执行 `cargo build --release --locked --manifest-path rust/Cargo.toml`。用 `rust/target/release/och` 运行下文命令，Windows 文件名为 `och.exe`。首次测试请使用独立配置目录、名称和端口，避免与 Go 后台共用 socket 或认证文件。
+
+```sh
+rust/target/release/och setup vpn.example.edu --config "$HOME/.config/och-rust/config.yaml" --name campus-rs
+rust/target/release/och status --config "$HOME/.config/och-rust/config.yaml" --json
+rust/target/release/och stop --config "$HOME/.config/och-rust/config.yaml"
+```
+
+Rust 版没有 Go 运行时依赖。构建、平台验证及网关兼容范围见 [Rust 使用说明](../rust/README.md)。以下发布和安装流程仍适用于 Go 版。
+
 ## 1. 安装 CLI
 
 Windows 用户请先阅读 [Windows 指南](windows.md)。在发布包中运行 `.\bin\och.exe setup`，或在源码目录执行 `.\scripts\build-windows.ps1` 后运行 `.\build\bin\och.exe setup`。下文的 `och` 可替换为对应的程序路径。
