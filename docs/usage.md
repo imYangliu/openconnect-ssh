@@ -54,6 +54,10 @@ och service status --json
 
 终端默认展示表格，普通管道保留兼容的 JSON。用 `--text` 强制表格。监控模式每秒刷新，`--json` 每行输出一个快照。TCP、UDP 和 ECHO 是当前打开的连接、流或探测数。发送和接收字节是本次后台运行期间按 VPN 配置累计的应用数据，跨重新连接保留，不含直连、隧道封装或底层重传。速率根据相邻快照计算。
 
+`status`、`profile list|show` 和使用后台的 `doctor` 会提示配置或版本差异。状态 JSON 中 `config_stale` 为 true 表示配置有变化，false 表示一致，缺少此字段表示无法比较。`version_mismatch` 为 true 表示 CLI 和后台报告的版本不同。`doctor` 将差异列为警告，单独出现时不影响退出码。
+
+`status --watch` 每次刷新都重读 YAML。配置有变化时，`profile` 显示保存的网关和监听配置，状态按名称取自后台。实际监听地址请看 `status`。确认可以中断现有连接后，再执行 `och restart`。
+
 `och logs` 读取当前配置的私有事件文件，只记录时间、配置名、状态与固定错误类别。每份最多约 1 MiB，保留三份归档。后台启动输出另存于运行目录中的 `service.log`，启动时检查大小。配置文件和身份凭据不会出现在状态或事件日志中。
 
 `profile add NAME` 使用完整 setup 向导和相同选项。使用完整向导修改已有配置前，先停止对应后台。需要移除配置时，如希望删除原生认证，先运行 `och logout --via lab`。再运行 `och service stop`、`och profile remove lab --yes`、`och service start`。移除只删除该 profile 和绑定它的监听定义，不修改认证、浏览器和 SSH 文件。仍被分流、SSH 或转发规则引用时会拒绝修改。

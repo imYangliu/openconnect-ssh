@@ -90,7 +90,7 @@ func Run(args []string) error {
 		case "remove":
 			err = removeCommand(ctx, args[1:])
 		case "profile":
-			err = profileCommand(ctx, args[1:])
+			err = profileCommand(ctx, args[1:], os.Stdout)
 		}
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -239,7 +239,7 @@ func Run(args []string) error {
 		return runService(ctx, action, path, serviceJSON)
 	}
 	if command == "doctor" {
-		return runDoctor(ctx, path, doctorOptions{via: via, policy: policy, ssh: sshName, forward: forwardName, json: doctorJSON, timeout: doctorTimeout, args: flags.Args()})
+		return runDoctor(ctx, path, os.Stdout, doctorOptions{via: via, policy: policy, ssh: sshName, forward: forwardName, json: doctorJSON, timeout: doctorTimeout, args: flags.Args()})
 	}
 	c, err := config.Load(path)
 	if err != nil {

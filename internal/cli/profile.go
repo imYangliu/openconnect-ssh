@@ -6,8 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -25,13 +25,15 @@ func loadConfig(path string) (config.Config, error) {
 }
 
 type profileSummary struct {
-	Name           string   `json:"name"`
-	Protocol       string   `json:"protocol"`
-	Gateway        string   `json:"gateway"`
-	State          string   `json:"state"`
-	Authentication string   `json:"authentication"`
-	Persistent     bool     `json:"persistent"`
-	Listeners      []string `json:"listeners"`
+	ConfigStale     *bool    `json:"config_stale,omitempty"`
+	VersionMismatch bool     `json:"version_mismatch,omitempty"`
+	Name            string   `json:"name"`
+	Protocol        string   `json:"protocol"`
+	Gateway         string   `json:"gateway"`
+	State           string   `json:"state"`
+	Authentication  string   `json:"authentication"`
+	Persistent      bool     `json:"persistent"`
+	Listeners       []string `json:"listeners"`
 }
 
 func summarizeProfiles(c config.Config, r daemon.Reply, name string) []profileSummary {
@@ -41,7 +43,7 @@ func summarizeProfiles(c config.Config, r daemon.Reply, name string) []profileSu
 			continue
 		}
 		p := c.Profiles[key]
-		summary := profileSummary{Name: key, Protocol: p.Protocol, State: r.Profiles[key], Authentication: p.AuthType, Persistent: p.AuthStateFile != "", Listeners: []string{}}
+		summary := profileSummary{ConfigStale: r.ConfigStale, VersionMismatch: r.VersionMismatch, Name: key, Protocol: p.Protocol, State: r.Profiles[key], Authentication: p.AuthType, Persistent: p.AuthStateFile != "", Listeners: []string{}}
 		if summary.State == "" {
 			summary.State = "unavailable"
 		}
@@ -61,7 +63,7 @@ func summarizeProfiles(c config.Config, r daemon.Reply, name string) []profileSu
 				continue
 			}
 			address := r.Listeners[id]
-			if address == "" {
+			if address == "" || r.ConfigStale != nil && *r.ConfigStale {
 				address = l.Listen
 			}
 			summary.Listeners = append(summary.Listeners, address)
@@ -71,10 +73,10 @@ func summarizeProfiles(c config.Config, r daemon.Reply, name string) []profileSu
 	return out
 }
 
-func profileCommand(ctx context.Context, args []string) error {
+func profileCommand(ctx context.Context, args []string, out io.Writer) error {
 	const usage = "use och profile list | show NAME | add NAME [setup flags] | remove NAME --yes"
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Println(usage)
+		fmt.Fprintln(out, usage)
 		return nil
 	}
 	action := args[0]
@@ -128,11 +130,15 @@ func profileCommand(ctx context.Context, args []string) error {
 	rows := summarizeProfiles(c, status, name)
 	if *jsonMode {
 		if name != "" {
-			return json.NewEncoder(os.Stdout).Encode(rows[0])
+			return json.NewEncoder(out).Encode(rows[0])
 		}
-		return json.NewEncoder(os.Stdout).Encode(rows)
+		return json.NewEncoder(out).Encode(rows)
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 4, 3, ' ', 0)
+	writeSyncWarnings(out, status, *path)
+	if status.ConfigStale != nil && *status.ConfigStale {
+		fmt.Fprintln(out, "Gateway and listeners are saved settings. Status is reported by name by the running service.")
+	}
+	w := tabwriter.NewWriter(out, 0, 4, 3, ' ', 0)
 	fmt.Fprintln(w, "PROFILE\tPROTOCOL\tGATEWAY\tSTATUS\tAUTH\tSAVED STATE ENABLED\tLISTENERS")
 	for _, item := range rows {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%t\t%s\n", label(item.Name), item.Protocol, label(item.Gateway), item.State, label(item.Authentication), item.Persistent, strings.Join(item.Listeners, ", "))

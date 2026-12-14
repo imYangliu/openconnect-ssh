@@ -19,9 +19,12 @@ import (
 )
 
 type Reply struct {
-	Version string                     `json:"version,omitempty"`
-	Started time.Time                  `json:"started_at,omitzero"`
-	Details map[string]vpn.SessionInfo `json:"details,omitempty"`
+	ConfigStale     *bool                      `json:"config_stale,omitempty"`
+	VersionMismatch bool                       `json:"version_mismatch,omitempty"`
+	CLIVersion      string                     `json:"cli_version,omitempty"`
+	Version         string                     `json:"version,omitempty"`
+	Started         time.Time                  `json:"started_at,omitzero"`
+	Details         map[string]vpn.SessionInfo `json:"details,omitempty"`
 
 	Code          string             `json:"code,omitempty"`
 	TCPingVersion int                `json:"tcping_version,omitempty"`
@@ -34,14 +37,15 @@ type Reply struct {
 	Listeners     map[string]string  `json:"listeners,omitempty"`
 }
 type daemon struct {
-	started   time.Time
-	router    *routing.Router
-	sessions  *vpn.Manager
-	cancel    context.CancelFunc
-	mu        sync.Mutex
-	listeners []listenerBinding
-	active    map[net.Conn]struct{}
-	wg        sync.WaitGroup
+	configDigest string
+	started      time.Time
+	router       *routing.Router
+	sessions     *vpn.Manager
+	cancel       context.CancelFunc
+	mu           sync.Mutex
+	listeners    []listenerBinding
+	active       map[net.Conn]struct{}
+	wg           sync.WaitGroup
 }
 
 type listenerBinding struct {
@@ -54,7 +58,7 @@ func Serve(ctx context.Context, c config.Config, factory vpn.Factory, ready func
 	defer cancel()
 	sessions := vpn.NewManager(ctx, c.Profiles, factory)
 	defer sessions.Close()
-	d := &daemon{started: time.Now().UTC(), sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
+	d := &daemon{configDigest: c.RuntimeDigest(), started: time.Now().UTC(), sessions: sessions, cancel: cancel, active: make(map[net.Conn]struct{})}
 	d.router = routing.New(c, sessions)
 	go watchNetwork(ctx, sessions.NetworkChanged)
 	control, release, err := ipc.Listen(c.Socket)
@@ -165,6 +169,10 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 		json.NewEncoder(conn).Encode(reply)
 	case "status":
 		reply.Version = buildinfo.Version
+		if request.ConfigDigest != "" {
+			stale := request.ConfigDigest != d.configDigest
+			reply.ConfigStale = &stale
+		}
 		reply.Started = d.started
 		reply.Details = d.sessions.Snapshot()
 		reply.Profiles = make(map[string]string, len(reply.Details))
@@ -196,6 +204,7 @@ func (d *daemon) handleControl(ctx context.Context, conn net.Conn, addresses map
 }
 
 type Request struct {
+	ConfigDigest string        `json:"config_digest,omitempty"`
 	Fresh        bool          `json:"fresh,omitempty"`
 	Action       string        `json:"action"`
 	PingSequence int           `json:"ping_sequence,omitempty"`

@@ -16,6 +16,7 @@ import (
 
 	"github.com/imyangliu/openconnect-ssh/internal/config"
 	"github.com/imyangliu/openconnect-ssh/internal/daemon"
+	"github.com/imyangliu/openconnect-ssh/internal/diagnostic"
 	"github.com/imyangliu/openconnect-ssh/internal/journal"
 	"golang.org/x/term"
 )
@@ -56,9 +57,31 @@ func since(t, timeNow time.Time) string {
 	return max(timeNow.Sub(t), 0).Truncate(time.Second).String()
 }
 
+func syncWarnings(r daemon.Reply, path string) []diagnostic.Check {
+	var checks []diagnostic.Check
+	if r.ConfigStale != nil && *r.ConfigStale {
+		checks = append(checks, diagnostic.Check{Stage: "config_sync", State: "warn", Code: "config_stale",
+			Message: "Saved VPN settings differ from the running service.",
+			Advice:  fmt.Sprintf("Run och restart --config %s to apply them. Restarting interrupts active connections.", cliQuote(path))})
+	}
+	if r.VersionMismatch {
+		checks = append(checks, diagnostic.Check{Stage: "version", State: "warn", Code: "version_mismatch",
+			Message: fmt.Sprintf("CLI %s and service %s differ.", label(r.CLIVersion), label(r.Version)),
+			Advice:  "Check the installed service executable and restart it with the current build."})
+	}
+	return checks
+}
+
+func writeSyncWarnings(out io.Writer, r daemon.Reply, path string) {
+	for _, check := range syncWarnings(r, path) {
+		fmt.Fprintf(out, "Warning [%s] %s %s\n", check.Code, check.Message, check.Advice)
+	}
+}
+
 func formatStatus(r, prev daemon.Reply, now time.Time, elapsed time.Duration, configPath string) string {
 	var s strings.Builder
-	fmt.Fprintf(&s, "OCH %s   •   running   •   uptime %s\n\n", r.Version, since(r.Started, now))
+	fmt.Fprintf(&s, "OCH %s   •   running   •   uptime %s\n\n", label(r.Version), since(r.Started, now))
+	writeSyncWarnings(&s, r, configPath)
 	w := tabwriter.NewWriter(&s, 0, 4, 3, ' ', 0)
 	fmt.Fprintln(w, "PROFILE\tPROTOCOL\tSTATE\tTCP\tUDP\tECHO\tSENT\tRECEIVED\tIN STATE")
 	for _, name := range sortedKeys(r.Details) {
@@ -110,14 +133,14 @@ func statusCommand(ctx context.Context, args []string, out io.Writer, terminal b
 	if fs.NArg() != 0 || *text && *asJSON || *interval < 250*time.Millisecond || *interval > time.Minute || *count < 0 || !*watch && *count != 0 {
 		return errors.New("use och status [--json | --text] [--watch [--interval 1s] [--count N]]")
 	}
-	c, e := loadConfig(*path)
-	if e != nil {
-		return e
-	}
 	jsonMode := *asJSON || !terminal && !*text && !*watch
 	var prev daemon.Reply
 	var last time.Time
 	for i := 1; ; i++ {
+		c, e := loadConfig(*path)
+		if e != nil {
+			return e
+		}
 		snapshot, e := daemon.Status(ctx, c)
 		if ctx.Err() != nil && *watch {
 			return nil

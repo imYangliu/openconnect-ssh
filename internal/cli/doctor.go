@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
-	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -26,7 +26,7 @@ type doctorOptions struct {
 	args                      []string
 }
 
-func runDoctor(ctx context.Context, path string, o doctorOptions) error {
+func runDoctor(ctx context.Context, path string, out io.Writer, o doctorOptions) error {
 	count := 0
 	for _, selector := range []string{o.via, o.policy, o.ssh, o.forward} {
 		if selector != "" {
@@ -62,7 +62,7 @@ func runDoctor(ctx context.Context, path string, o doctorOptions) error {
 	c, err := config.Load(path)
 	if err != nil {
 		report.Checks = append(report.Checks, diagnostic.Check{Stage: "config", State: "failed", Code: "invalid_config", Message: err.Error(), Advice: "Check the selected YAML file, field names and references."})
-		return printDoctor(report, o.json)
+		return printDoctor(out, report, o.json)
 	}
 	report.Checks = append(report.Checks, diagnostic.Check{Stage: "config", State: "ok", Message: "Local YAML parsed and validated."})
 	switch {
@@ -139,7 +139,7 @@ func runDoctor(ctx context.Context, path string, o doctorOptions) error {
 	default:
 		doctorStatus(ctx, c, path, &report)
 	}
-	return printDoctor(report, o.json)
+	return printDoctor(out, report, o.json)
 }
 
 func doctorNeedsService(ctx context.Context, c config.Config, path, via string, report *diagnostic.Report) bool {
@@ -151,10 +151,7 @@ func doctorNeedsService(ctx context.Context, c config.Config, path, via string, 
 }
 
 func doctorStatus(ctx context.Context, c config.Config, path string, report *diagnostic.Report) bool {
-	conn, reply, err := daemon.RequestControl(ctx, c, daemon.Request{Action: "status"})
-	if conn != nil {
-		conn.Close()
-	}
+	reply, err := daemon.Status(ctx, c)
 	if err != nil {
 		code := "service_unavailable"
 		if ctx.Err() != nil {
@@ -168,29 +165,30 @@ func doctorStatus(ctx context.Context, c config.Config, path string, report *dia
 	report.Profiles = reply.Profiles
 	report.Listeners = reply.Listeners
 	report.Checks = append(report.Checks, diagnostic.Check{Stage: "daemon", State: "ok", Message: "Daemon answered. Profile states are snapshots, not target connectivity checks."})
+	report.Checks = append(report.Checks, syncWarnings(reply, path)...)
 	return true
 }
 
-func printDoctor(report diagnostic.Report, jsonOutput bool) error {
+func printDoctor(out io.Writer, report diagnostic.Report, jsonOutput bool) error {
 	if jsonOutput {
-		if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
+		if err := json.NewEncoder(out).Encode(report); err != nil {
 			return err
 		}
 	} else {
-		fmt.Fprintf(os.Stdout, "OCH doctor (source: %s)\n", report.Source)
+		fmt.Fprintf(out, "OCH doctor (source: %s)\n", report.Source)
 		for _, check := range report.Checks {
-			fmt.Fprintf(os.Stdout, "[%s] %s: %s\n", check.State, check.Stage, check.Message)
+			fmt.Fprintf(out, "[%s] %s: %s\n", check.State, check.Stage, check.Message)
 			if check.Advice != "" {
-				fmt.Fprintf(os.Stdout, "  Next: %s\n", check.Advice)
+				fmt.Fprintf(out, "  Next: %s\n", check.Advice)
 			}
 		}
 		if r := report.Route; r != nil {
-			fmt.Fprintf(os.Stdout, "Route: via=%s address=%s reason=%s rule=%d dns=%s\n", r.Via, r.Address, r.Reason, r.RuleIndex, r.DNS)
+			fmt.Fprintf(out, "Route: via=%s address=%s reason=%s rule=%d dns=%s\n", r.Via, r.Address, r.Reason, r.RuleIndex, r.DNS)
 			if r.Match != "" {
-				fmt.Fprintf(os.Stdout, "  Matched: %s\n", r.Match)
+				fmt.Fprintf(out, "  Matched: %s\n", r.Match)
 			}
 			if len(r.Resolved) > 0 {
-				fmt.Fprintf(os.Stdout, "  System DNS: %s\n", strings.Join(r.Resolved, ", "))
+				fmt.Fprintf(out, "  System DNS: %s\n", strings.Join(r.Resolved, ", "))
 			}
 		}
 		names := make([]string, 0, len(report.Profiles))
@@ -199,7 +197,7 @@ func printDoctor(report diagnostic.Report, jsonOutput bool) error {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintf(os.Stdout, "Profile %s: %s (observed state only)\n", name, report.Profiles[name])
+			fmt.Fprintf(out, "Profile %s: %s (observed state only)\n", name, report.Profiles[name])
 		}
 		names = names[:0]
 		for name := range report.Listeners {
@@ -207,7 +205,7 @@ func printDoctor(report diagnostic.Report, jsonOutput bool) error {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintf(os.Stdout, "Listener %s: %s (reported address, not probed)\n", name, report.Listeners[name])
+			fmt.Fprintf(out, "Listener %s: %s (reported address, not probed)\n", name, report.Listeners[name])
 		}
 	}
 	if !report.OK() {

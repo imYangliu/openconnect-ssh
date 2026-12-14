@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `doctor-passive` 验证本地配置和后台快照，不初始化 VPN。
+- `doctor-passive` 验证本地配置和后台快照，不初始化 VPN。配置与版本差异只产生警告。旧后台缺少比较信息时，保持未知。
 - `doctor-route` 通过运行中后台的同一 Router.Resolve 检查规则、DNS 方式和实际目标地址。
 - `doctor-vpn-target` 分别报告 VPN 初始化、认证要求与目标 TCP 结果。
 - `doctor-native` 复用原生 SSH 认证和转发探测，检查本地或远端临时监听及正确一侧的目标。

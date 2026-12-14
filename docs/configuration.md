@@ -167,6 +167,8 @@ SSH 会话中断会关闭已有流。后续本地连接可以重新建立会话�
 
 ## 诊断配置与运行状态
 
+`status` 通过私有控制连接比较后台启动时和本地文件中的 `socket`、`profiles`、`policies`、`listeners`。比较使用解析后的配置，忽略注释、映射顺序、`default_profile`、`ssh` 和 `forwards`。状态输出不含摘要。若更改 `socket`，命令会连接新地址，可能无法查询原后台。
+
 `och doctor --config FILE` 验证本地 YAML 并读取后台快照，不触发 VPN 初始化。针对目标的 `--policy` 检查使用后台当前配置；前台文件与运行中后台不同步时，诊断不会拿前台规则代替后台实际规则。修改后台配置后仍需按前述方式重启服务。
 
 `och doctor --ssh NAME` 和 `--forward NAME` 使用前台的 `ssh` 与 `forwards` 配置。它们复用原生认证设置，不读取 OpenSSH 别名，不自动接受主机密钥。`--forward` 会临时检查规则的监听地址和目标，检查结束后释放资源。详细命令和 JSON 输出见[使用指南](usage.md#使用-doctor-定位连接问题)。
