@@ -1,0 +1,15 @@
+[package]
+name = "och-ssh-tunnel-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp", "socket-tcp-reno"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+libc = "0.2"
+
+[[bin]]
+name = "fixture-tunnel"
+path = "src/main.rs"
